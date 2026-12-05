@@ -29,13 +29,14 @@ const state = {
   hourlyInterval: null,
   pendingRedeemPackage: null
 };
+let adBlockDetected = false;
 
 /* ====== UTILIDADES ====== */
 const $ = (sel, ctx = document) => ctx.querySelector(sel);
 const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
 
 function escapeHtml(str) {
-  return String(str ?? '')
+  return String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -179,7 +180,7 @@ function showView(viewName) {
   $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
   $$('.nav-item[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === name));
   const title = $('#viewTitle');
-  if (title) title.textContent = VIEW_TITLES[name] || 'Inicio';
+  if (title) title.textContent = VIEW_TITLES[name];
   // close mobile sidebar
   const sidebar = $('.sidebar');
   const overlay = $('#sidebarOverlay');
@@ -217,7 +218,7 @@ function initNavigation() {
     overlay.className = 'sidebar-overlay';
     document.body.appendChild(overlay);
   }
-  if (mobileBtn) {
+  if (mobileBtn && sidebar) {
     mobileBtn.addEventListener('click', () => {
       sidebar.classList.toggle('open');
       overlay.classList.toggle('show', sidebar.classList.contains('open'));
@@ -322,13 +323,13 @@ function renderConfig() {
   const c = state.config;
   if (!c) return;
   const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-  setText('dashRewardAd', c.rewardAd ?? 20);
-  setText('dashRewardHourly', c.rewardHourly ?? 10);
-  setText('dashRewardDaily', c.rewardDailyMission ?? 30);
-  setText('earnRewardAd', c.rewardAd ?? 20);
-  setText('earnRewardHourly', c.rewardHourly ?? 10);
-  setText('earnRewardDaily', c.rewardDailyMission ?? 30);
-  setText('earnRewardStreak', c.rewardStreakMission ?? 50);
+  setText('dashRewardAd', c.rewardAd || 10);
+  setText('dashRewardHourly', c.rewardHourly || 5);
+  setText('dashRewardDaily', c.rewardDailyMission || 8);
+  setText('earnRewardAd', c.rewardAd || 10);
+  setText('earnRewardHourly', c.rewardHourly || 5);
+  setText('earnRewardDaily', c.rewardDailyMission || 30);
+  setText('earnRewardStreak', c.rewardStreakMission || 12);
   renderPackages();
 }
 
@@ -367,7 +368,8 @@ async function loadPublicConfig() {
   } catch (e) {
     // fallback defaults
     state.config = {
-      rewardAd: 20, rewardHourly: 10, rewardDailyMission: 30, rewardStreakMission: 50,
+      rewardAd: 10, rewardHourly: 5, rewardDailyMission: 8, rewardStreakMission: 12,
+      cooldownHourlyMinutes: 60,
       packages: defaultPackages()
     };
     renderConfig();
@@ -450,6 +452,24 @@ async function postLoginLoad() {
   refreshMyHistory();
 }
 
+function restoreSession() {
+  const saved = loadSession();
+  if (!saved) {
+    clearSession();
+    showAuth();
+    return;
+  }
+
+  state.token = saved.token;
+  state.user = saved.user;
+  showApp();
+  postLoginLoad().catch(err => {
+    console.error('No se pudo restaurar la sesión.', err);
+    handleLogout(true);
+    toast('No se pudo restaurar la sesión. Inicia sesión de nuevo.', 'error');
+  });
+}
+
 function handleLogout(silent = false) {
   clearSession();
   stopAdTimer();
@@ -487,7 +507,51 @@ function destroyIma() {
   imaInitialized = false;
 }
 
+function showAdblockOverlay(show) {
+  const overlay = $('#adblockOverlay');
+  if (!overlay) return;
+  const visible = Boolean(show);
+  overlay.classList.toggle('hidden', !visible);
+  overlay.setAttribute('aria-hidden', visible ? 'false' : 'true');
+  document.body.classList.toggle('adblock-detected', visible);
+}
+
+function detectAdBlock() {
+  const bait = document.createElement('div');
+  bait.className = 'adsbox ad-banner ad-unit ad-placement';
+  bait.setAttribute('aria-hidden', 'true');
+  bait.style.cssText = 'position:absolute;left:-10000px;top:-10000px;width:10px;height:10px;pointer-events:none;';
+  document.body.appendChild(bait);
+
+  const style = window.getComputedStyle(bait);
+  const blocked = !bait.isConnected ||
+    style.display === 'none' ||
+    style.visibility === 'hidden' ||
+    Number(style.opacity) === 0 ||
+    bait.offsetHeight === 0;
+  bait.remove();
+  return blocked;
+}
+
+function startAdBlockMonitor() {
+  const check = () => {
+    adBlockDetected = detectAdBlock();
+    showAdblockOverlay(adBlockDetected);
+  };
+  check();
+  window.setInterval(check, 5000);
+
+  const retryButton = $('#adblockRetryBtn');
+  if (retryButton) {
+    retryButton.addEventListener('click', () => {
+      check();
+      if (!adBlockDetected) window.location.reload();
+    });
+  }
+}
+
 async function startAdFlow() {
+  if (adBlockDetected) { toast('Desactiva el bloqueador de anuncios para continuar.', 'error'); showAdblockOverlay(true); return; }
   if (state.adRunning) return;
   const msg = $('#adCooldownMsg');
   msg.textContent = '';
@@ -502,7 +566,7 @@ async function startAdFlow() {
     return;
   }
   if (typeof google === 'undefined' || !google.ima) {
-    toast('No se pudo cargar el reproductor de anuncios (IMA SDK). Revisa tu conexi?n o bloqueador.', 'error');
+    toast('No se pudo cargar el reproductor de anuncios (IMA SDK). Revisa tu conexión o bloqueador.', 'error');
     return;
   }
 
@@ -539,6 +603,8 @@ async function startAdFlow() {
     adsRequest.nonLinearAdSlotHeight = 150;
     adsRequest.setAdWillAutoPlay(true);
     adsRequest.setAdWillPlayMuted(false);
+    // Help avoid CORS/empty-response issues with some VAST providers
+    try { adsRequest.omitVastMediaBitrate = true; } catch(e){}
 
     adsLoader.requestAds(adsRequest);
   } catch (err) {
@@ -583,9 +649,10 @@ function onAdError(adErrorEvent) {
   const msg = $('#adCooldownMsg');
   let errMsg = 'No se pudo cargar el anuncio. Intenta de nuevo.';
   try { if (adErrorEvent && adErrorEvent.getError) errMsg = adErrorEvent.getError().getMessage() || errMsg; } catch(e){}
-  console.warn('Ad error:', errMsg);
-  if (msg) msg.textContent = 'No se pudo cargar el anuncio. Intenta nuevamente en unos segundos.';
-  toast('No se pudo cargar el anuncio. Intenta de nuevo.', 'error');
+  console.warn('Ad error:', errMsg, adErrorEvent);
+  const detail = errMsg ? (' (' + errMsg + ')') : '';
+  if (msg) msg.textContent = 'No se pudo cargar el anuncio.' + detail;
+  toast('No se pudo cargar el anuncio. ' + (errMsg || 'Intenta de nuevo.'), 'error');
   state.adRunning = false;
   destroyIma();
   resetAdUI();
@@ -593,7 +660,7 @@ function onAdError(adErrorEvent) {
 
 function handleAdSkipped() {
   const msg = $('#adCooldownMsg');
-  if (msg) msg.textContent = 'Debes ver el anuncio completo para recibir cr?ditos.';
+  if (msg) msg.textContent = 'Debes ver el anuncio completo para recibir créditos.';
   toast('Anuncio saltado. Debes verlo completo.', 'error');
   state.adRunning = false;
   destroyIma();
@@ -622,7 +689,7 @@ async function claimAdReward() {
       toast(res.error || 'No se pudo acreditar el anuncio.', 'error');
       return;
     }
-    toast(res.message || `+${res.credited} cr?ditos`, 'success');
+    toast(res.message || `+${res.credited} créditos`, 'success');
     markAdVideoWatchedToday();
     if (res.newBalance !== undefined) {
       updateStoredUser({ ...state.user, credits: res.newBalance });
@@ -633,8 +700,8 @@ async function claimAdReward() {
     refreshMyHistory();
     syncActivityMissionUI();
   } catch (err) {
-    if (msg) msg.textContent = err.message || 'Error de conexi?n.';
-    toast(err.message || 'Error de conexi?n.', 'error');
+    if (msg) msg.textContent = err.message || 'Error de conexión.';
+    toast(err.message || 'Error de conexión.', 'error');
   }
 }
 
@@ -676,7 +743,7 @@ function syncHourlyUI() {
     btn.querySelector('.btn-text').textContent = 'Espera el cooldown';
     const donePct = ((totalMs - remaining) / totalMs) * 100;
     bar.style.width = Math.max(0, Math.min(100, donePct)) + '%';
-    if (msg) msg.textContent = 'Podr?s intentarlo de nuevo cuando termine el contador.';
+    if (msg) msg.textContent = 'Podrás intentarlo de nuevo cuando termine el contador.';
   } else {
     timerEl.textContent = 'Disponible ahora';
     timerEl.classList.add('ready');
@@ -688,7 +755,7 @@ function syncHourlyUI() {
     } else if (bannerFlowState.waiting) {
       btn.querySelector('.btn-text').textContent = 'Esperando...';
       btn.disabled = true;
-      if (msg) msg.textContent = 'Espera 5 segundos y vuelve a esta pesta?a.';
+      if (msg) msg.textContent = 'Espera 5 segundos y vuelve a esta pestaña.';
     } else {
       btn.querySelector('.btn-text').textContent = 'Ver anuncio';
       if (msg && !msg.textContent.includes('Error') && !msg.textContent.includes('No se pudo')) msg.textContent = '';
@@ -731,6 +798,7 @@ function resetBannerUI() {
 }
 
 function startBannerFlow() {
+  if (adBlockDetected) { toast('Desactiva el bloqueador de anuncios para continuar.', 'error'); showAdblockOverlay(true); return; }
   if (getHourlyNext() > Date.now()) { syncHourlyUI(); return; }
   const msg = $('#hourlyCooldownMsg');
   if (msg) msg.textContent = '';
@@ -758,7 +826,7 @@ function onBannerClicked() {
   const label = $('#bannerStatusLabel');
   if (label) label.textContent = 'Banner abierto. Espera 5 segundos y vuelve...';
   const hint = $('#bannerHint');
-  if (hint) hint.textContent = 'Esperando 5 segundos... luego vuelve a esta pesta?a.';
+  if (hint) hint.textContent = 'Esperando 5 segundos... luego vuelve a esta pestaña.';
   const btn = $('#claimHourlyBtn');
   if (btn) { btn.disabled = true; btn.querySelector('.btn-text').textContent = 'Espera 5s...'; }
   setTimeout(() => { checkBannerReturn(); }, 5200);
@@ -790,7 +858,7 @@ function checkBannerReturn() {
       bannerFlowState.waiting = false;
       bannerFlowState.canClaim = true;
       const label = $('#bannerStatusLabel');
-      if (label) label.textContent = '?Listo! Ya puedes reclamar tu bonus.';
+      if (label) label.textContent = 'Listo! Ya puedes reclamar tu bonus.';
       const hint = $('#bannerHint');
       if (hint) hint.textContent = 'Pulsa "Reclamar bonus" para acreditar.';
       const btn = $('#claimHourlyBtn');
@@ -838,7 +906,7 @@ async function handleClaimHourly() {
       }
       return;
     }
-    toast(res.message || `+${res.credited} cr?ditos`, 'success');
+    toast(res.message || `+${res.credited} créditos`, 'success');
     const nextMs = Number(res.nextClaimMs || (5 * 60 * 1000));
     setHourlyNext(Date.now() + nextMs);
     markBannerBonusWatchedToday();
@@ -853,8 +921,8 @@ async function handleClaimHourly() {
     refreshMyHistory();
     syncActivityMissionUI();
   } catch (err) {
-    if (msg) msg.textContent = err.message || 'Error de conexi?n.';
-    toast(err.message || 'Error de conexi?n.', 'error');
+    if (msg) msg.textContent = err.message || 'Error de conexión.';
+    toast(err.message || 'Error de conexión.', 'error');
   } finally {
     setBtnLoading(btn, false);
   }
@@ -894,23 +962,22 @@ function didWatchAdVideoToday() { return localStorage.getItem('pg_ad_video_watch
 function didWatchBannerBonusToday() { return localStorage.getItem('pg_banner_bonus_watched') === todayStr(); }
 
 function syncDailyMissionUI() {
-  // Weekly check-in (reuses the old dailyCheckin card IDs)
-  const claimed = isClaimedThisWeek('pg_weekly_checkin');
+  const claimed = isClaimedToday(STORAGE_KEYS.dailyClaimDate);
   const status = $('#dailyMissionStatus');
   const btn = $('#claimDailyBtn');
   const msg = $('#dailyCooldownMsg');
   if (!status || !btn) return;
   if (claimed) {
     status.classList.add('claimed');
-    status.querySelector('.mission-status-text').textContent = 'Reclamada esta semana. Vuelve la pr?xima semana.';
+    status.querySelector('.mission-status-text').textContent = 'Reclamada hoy. Vuelve mañana.';
     btn.disabled = true;
     btn.querySelector('.btn-text').textContent = 'Ya reclamada';
-    if (msg) msg.textContent = 'Se reinicia cada 7 d?as.';
+    if (msg) msg.textContent = 'Se reinicia cada día.';
   } else {
     status.classList.remove('claimed');
-    status.querySelector('.mission-status-text').textContent = 'Disponible esta semana';
+    status.querySelector('.mission-status-text').textContent = 'Disponible hoy';
     btn.disabled = false;
-    btn.querySelector('.btn-text').textContent = 'Reclamar misi?n semanal';
+    btn.querySelector('.btn-text').textContent = 'Reclamar misión diaria';
     if (msg) msg.textContent = '';
   }
 }
@@ -926,22 +993,22 @@ function syncActivityMissionUI() {
   const sawBanner = didWatchBannerBonusToday();
   if (claimed) {
     status.classList.add('claimed');
-    status.querySelector('.mission-status-text').textContent = 'Reclamada hoy. Vuelve ma?ana.';
+    status.querySelector('.mission-status-text').textContent = 'Reclamada hoy. Vuelve mañana.';
     btn.disabled = true;
     btn.querySelector('.btn-text').textContent = 'Ya reclamada hoy';
-    if (msg) msg.textContent = 'Se reinicia cada d?a.';
+    if (msg) msg.textContent = 'Se reinicia cada día.';
   } else if (sawVideo && sawBanner) {
     status.classList.remove('claimed');
-    status.querySelector('.mission-status-text').textContent = '?Completada! Ya puedes reclamar.';
+    status.querySelector('.mission-status-text').textContent = '¡Completada! Ya puedes reclamar.';
     btn.disabled = false;
-    btn.querySelector('.btn-text').textContent = 'Reclamar misi?n actividad';
+    btn.querySelector('.btn-text').textContent = 'Reclamar misión actividad';
     if (msg) msg.textContent = 'Viste los 2 anuncios hoy.';
   } else {
     status.classList.remove('claimed');
     const parts = [];
-    parts.push(sawVideo ? '? Video' : '? Video');
-    parts.push(sawBanner ? '? Bonus banner' : '? Bonus banner');
-    status.querySelector('.mission-status-text').textContent = 'Progreso: ' + parts.join(' ? ');
+    parts.push((sawVideo ? '✓' : '○') + ' Video');
+    parts.push((sawBanner ? '✓' : '○') + ' Bonus banner');
+    status.querySelector('.mission-status-text').textContent = 'Progreso: ' + parts.join('  ');
     btn.disabled = true;
     btn.querySelector('.btn-text').textContent = 'Completa los 2 anuncios';
     if (msg) msg.textContent = 'Debes ver el anuncio de video y el bonus horario (banner) hoy.';
@@ -966,7 +1033,7 @@ async function handleClaimDailyMission(missionId, btnId, msgId, storageKey, sync
     }
     if (isWeekly) markClaimedThisWeek(storageKey); else markClaimedToday(storageKey);
     syncFn();
-    toast(res.message || `+${res.credited} cr?ditos`, 'success');
+    toast(res.message || `+${res.credited} créditos`, 'success');
     if (res.newBalance !== undefined) {
       updateStoredUser({ ...state.user, credits: res.newBalance });
       renderUser();
@@ -975,8 +1042,8 @@ async function handleClaimDailyMission(missionId, btnId, msgId, storageKey, sync
     }
     refreshMyHistory();
   } catch (err) {
-    if (msg) msg.textContent = err.message || 'Error de conexi?n.';
-    toast(err.message || 'Error de conexi?n.', 'error');
+    if (msg) msg.textContent = err.message || 'Error de conexión.';
+    toast(err.message || 'Error de conexión.', 'error');
   } finally {
     setBtnLoading(btn, false);
   }
@@ -984,7 +1051,7 @@ async function handleClaimDailyMission(missionId, btnId, msgId, storageKey, sync
 
 /* ====== TIENDA / PAQUETES ====== */
 function getPackages() {
-  return (state.config && Array.isArray(state.config.packages) && state.config.packages.length)
+  return state.config && Array.isArray(state.config.packages) && state.config.packages.length
     ? state.config.packages
     : defaultPackages();
 }
@@ -993,7 +1060,7 @@ function renderPackages() {
   const grid = $('#packagesGrid');
   if (!grid) return;
   const pkgs = getPackages();
-  const userCredits = Number(state.user?.credits || 0);
+  const userCredits = Number(state.user.credits || 0);
   grid.innerHTML = pkgs.map((p, idx) => {
     const canAfford = userCredits >= Number(p.credits);
     const featured = p.amount === 80 || p.amount === 100;
@@ -1029,7 +1096,7 @@ function openRedeemModal(pkg) {
   $('#redeemPackageId').value = pkg.id;
   $('#redeemPkgLabel').textContent = `Roblox - ${pkg.label || (pkg.amount + ' Robux')}`;
   $('#redeemPkgCost').textContent = `${formatNumber(pkg.credits)} créditos`;
-  $('#redeemUserBalance').textContent = `${formatNumber(state.user?.credits || 0)} créditos`;
+  $('#redeemUserBalance').textContent = `${formatNumber(state.user.credits || 0)} créditos`;
   $('#redeemError').textContent = '';
 
   // reset contact fields
@@ -1039,7 +1106,7 @@ function openRedeemModal(pkg) {
   $('#phoneNumber').value = '';
   $('#contactEmail').value = '';
   // default email to user's email
-  if (state.user?.email) $('#contactEmail').value = state.user.email;
+  if (state.user.email) $('#contactEmail').value = state.user.email;
 
   openModal('redeemModal');
 }
@@ -1063,7 +1130,7 @@ async function handleRedeemSubmit(e) {
   const pkg = state.pendingRedeemPackage;
   if (!pkg) { errEl.textContent = 'Selecciona un paquete.'; return; }
 
-  const credits = Number(state.user?.credits || 0);
+  const credits = Number(state.user.credits || 0);
   if (credits < Number(pkg.credits)) {
     errEl.textContent = 'No tienes créditos suficientes para este canje.';
     return;
@@ -1217,7 +1284,7 @@ async function refreshRecentRedeems(rankingsOnly = false) {
     const res = await api('getRecentRedeems', {});
     if (!res.ok) throw new Error(res.error || 'No se pudo cargar canjes');
     const rows = res.redeems || [];
-    // Dashboard table (has 5 columns in same order? let's check)
+    // Dashboard table (has 5 columns in same order let's check)
     const dashTbody = $('#dashRecentRedeems');
     if (dashTbody && !rankingsOnly) {
       if (!rows.length) {
@@ -1272,7 +1339,7 @@ function renderHistoryList(rows) {
     return;
   }
   container.innerHTML = rows.slice(0, 8).map(r => {
-    const amount = String(r.cantidad ?? '');
+    const amount = String(r.cantidad || '');
     const isPos = amount.trim().startsWith('+');
     const isNeg = amount.trim().startsWith('-');
     const cls = isPos ? 'pos' : (isNeg ? 'neg' : '');
@@ -1296,7 +1363,7 @@ function renderHistoryTable(rows) {
     return;
   }
   tbody.innerHTML = rows.map(r => {
-    const amount = String(r.cantidad ?? '');
+    const amount = String(r.cantidad || '');
     const isPos = amount.trim().startsWith('+');
     const isNeg = amount.trim().startsWith('-');
     const color = isPos ? 'style="color:var(--success);font-weight:700;"' : (isNeg ? 'style="color:#ff7e96;font-weight:700;"' : '');
@@ -1333,7 +1400,7 @@ function renderMyRedeemsTable(rows) {
     return;
   }
   tbody.innerHTML = rows.map(r => {
-    const code = r.codigoEntregado ? `<span class="mono" style="color:var(--accent);font-weight:700;">${escapeHtml(r.codigoEntregado)}</span>` : '<span class="muted">—</span>';
+    const code = r.codigoEntregado ? `<span class=\"mono\" style=\"color:var(--accent);font-weight:700;\">${escapeHtml(r.codigoEntregado)}</span>` : '<span class=\"muted\">?</span>';
     return `
       <tr>
         <td>${escapeHtml(formatDate(r.fecha))}</td>
@@ -1357,6 +1424,73 @@ async function refreshMyRedeems() {
     console.warn('my redeems error', err);
   }
 }
+
+function renderSupportMessages(messages) {
+  const container = $('#supportMessages');
+  if (!container) return;
+  if (!messages.length) {
+    container.innerHTML = '<div class="empty-state small"><span class="empty-icon">💬</span><p>Aún no hay mensajes. Escribe tu consulta y te responderemos por aquí.</p></div>';
+    return;
+  }
+
+  container.innerHTML = messages.map(message => {
+    const fromSupport = message.sender === 'support';
+    const senderName = fromSupport ? 'PrizGames Support' : (state.user.username || 'Tú');
+    const nameClass = fromSupport ? 'chat-support-name' : '';
+    const verified = fromSupport ? '<span class="msg-verified" aria-label="Verificado">✓</span>' : '';
+    const body = escapeHtml(message.message || '').replace(/\r?\n/g, '<br>');
+    return `<div class="chat-msg ${fromSupport ? 'from-support' : 'from-user'}">
+      <div class="chat-msg-meta"><span class="chat-msg-name ${nameClass}">${escapeHtml(senderName)}${verified}</span><span>${escapeHtml(formatDate(message.fecha))}</span></div>
+      <div class="chat-msg-bubble">${body}</div>
+    </div>`;
+  }).join('');
+  container.scrollTop = container.scrollHeight;
+}
+
+async function refreshSupportMessages() {
+  if (!state.token) return;
+  const container = $('#supportMessages');
+  try {
+    const res = await api('getSupportMessages', {});
+    if (!res.ok) throw new Error(res.error || 'No se pudieron cargar los mensajes.');
+    renderSupportMessages(res.messages || []);
+  } catch (err) {
+    console.warn('Error al cargar soporte.', err);
+    if (container && !container.querySelector('.chat-msg')) {
+      container.textContent = 'No se pudieron cargar los mensajes. Inténtalo de nuevo.';
+    }
+  }
+}
+
+async function handleSupportSubmit(e) {
+  e.preventDefault();
+  const input = $('#supportInput');
+  const error = $('#supportError');
+  const button = $('#supportSendBtn');
+  const message = input.value.trim();
+  error.textContent = '';
+  if (!message) {
+    error.textContent = 'Escribe un mensaje.';
+    return;
+  }
+
+  setBtnLoading(button, true);
+  try {
+    const res = await api('sendSupportMessage', { message });
+    if (!res.ok) {
+      error.textContent = res.error || 'No se pudo enviar el mensaje.';
+      return;
+    }
+    input.value = '';
+    toast(res.message || 'Mensaje enviado.', 'success');
+    await refreshSupportMessages();
+  } catch (err) {
+    error.textContent = err.message || 'Error de conexión.';
+  } finally {
+    setBtnLoading(button, false);
+  }
+}
+
 /* ====== MODALES ====== */
 function openModal(id) {
   const m = document.getElementById(id);
@@ -1636,7 +1770,7 @@ function populateCountrySelect() {
       const label = `${c.flag} ${c.name} (${c.code})`;
       return `<option value="${escapeHtml(c.code)}" data-name="${escapeHtml(c.name)}">${escapeHtml(label)}</option>`;
     }).join('');
-  // Default to a common one (Venezuela as placeholder-friendly? Or leave empty). Let's default to +58? No, better pick based on nothing.
+  // Default to a common one (Venezuela as placeholder-friendly Or leave empty). Let's default to +58 No, better pick based on nothing.
   // We'll leave "Selecciona..." but also set a sensible default like Mexico/US not forced. Better empty.
 }
 /* ====== REGALOS ====== */
@@ -1648,7 +1782,7 @@ async function handleGiftSubmit(e) {
   const amount = Math.floor(Number($('#giftAmount').value));
   if (!to) { errEl.textContent = 'Indica el usuario destino.'; return; }
   if (!amount || amount < 10) { errEl.textContent = 'El mínimo para regalar es 10 créditos.'; return; }
-  if (amount > Number(state.user?.credits || 0)) { errEl.textContent = 'No tienes suficientes créditos.'; return; }
+  if (amount > Number(state.user.credits || 0)) { errEl.textContent = 'No tienes suficientes créditos.'; return; }
 
   const btn = $('#giftBtn');
   setBtnLoading(btn, true);
@@ -1675,65 +1809,87 @@ async function handleGiftSubmit(e) {
   }
 }
 
-/* ====== COPIAR REFERIDO ====== */
-async function copyToClipboard(text, successMsg) {
-  const val = String(text || '').trim();
-  if (!val) { toast('No hay nada para copiar.', 'error'); return; }
-  try {
-    await navigator.clipboard.writeText(val);
-    toast(successMsg || 'Copiado al portapapeles.', 'success');
-  } catch (e) {
-    // fallback
-    const ta = document.createElement('textarea');
-    ta.value = val;
-    ta.style.position = 'fixed';
-    ta.style.left = '-9999px';
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand('copy');
-      toast(successMsg || 'Copiado al portapapeles.', 'success');
-    } catch (err) {
-      toast('No se pudo copiar. Copia manualmente.', 'error');
-    }
-    document.body.removeChild(ta);
-  }
-}
-
-function bindCopyButtons() {
-  const copyCode = () => copyToClipboard(state.user?.referralCode || '', 'Código de referido copiado.');
-  const copyLink = () => copyToClipboard(buildReferralLink(state.user?.referralCode || ''), 'Enlace de referido copiado.');
-  $('#copyRefCodeBtn')?.addEventListener('click', copyCode);
-  $('#copyRefCodeBtn2')?.addEventListener('click', copyCode);
-  $('#copyRefLinkBtn')?.addEventListener('click', copyLink);
-}
-
-/* ====== EVENT BINDINGS ====== */
-function bindEvents() {
+/* ====== EVENTOS / WIRING ====== */
+function wireEvents() {
   // Auth
   $('#loginForm').addEventListener('submit', handleLogin);
   $('#registerForm').addEventListener('submit', handleRegister);
 
-  // Theme
-  $('#themeToggleAuth').addEventListener('click', toggleTheme);
-  $('#themeToggleApp').addEventListener('click', toggleTheme);
-
   // Logout
-  $('#logoutBtn').addEventListener('click', () => handleLogout(false));
-  $('#logoutBtn2').addEventListener('click', () => handleLogout(false));
+  $('#logoutBtn').addEventListener('click', (e) => {
+    e.preventDefault();
+    handleLogout();
+  });
+
+  // Theme
+  $$('.theme-toggle').forEach(button => button.addEventListener('click', toggleTheme));
 
   // Earn
   $('#watchAdBtn').addEventListener('click', startAdFlow);
   $('#claimHourlyBtn').addEventListener('click', handleClaimHourly);
-  $('#claimDailyBtn').addEventListener('click', () => handleClaimDailyMission('weekly_checkin', 'claimDailyBtn', 'dailyCooldownMsg', 'pg_weekly_checkin', syncDailyMissionUI, true));
+  $('#claimDailyBtn').addEventListener('click', () => handleClaimDailyMission('daily_checkin', 'claimDailyBtn', 'dailyCooldownMsg', STORAGE_KEYS.dailyClaimDate, syncDailyMissionUI, false));
   $('#claimStreakBtn').addEventListener('click', () => handleClaimDailyMission('daily_activity', 'claimStreakBtn', 'streakCooldownMsg', STORAGE_KEYS.streakClaimDate, syncActivityMissionUI, false));
 
-  // Rankings / history refresh
-  $('#refreshRankingsBtn').addEventListener('click', () => { refreshRankings(); refreshRecentRedeems(true); toast('Rankings actualizados.', 'info'); });
+  // Rankings tabs
+  $$('.rank-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      $$('.rank-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const target = tab.getAttribute('data-rank-tab');
+      $$('.rank-panel').forEach(p => p.classList.toggle('active', p.id === 'rank-' + target));
+      if (target) refreshRankings();
+    });
+  });
+
+  // Redeem modal
+  $('#redeemModalClose').addEventListener('click', closeRedeemModal);
+  $('#redeemCancelBtn').addEventListener('click', closeRedeemModal);
+  $('#redeemModal').addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'redeemModalBackdrop') closeRedeemModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeRedeemModal();
+  });
+
+  $$('input[name="contactMethod"]').forEach(r => {
+    r.addEventListener('change', updateContactMethodUI);
+  });
+  $('#phoneNumber').addEventListener('input', () => {
+    $('#phoneNumber').value = $('#phoneNumber').value.replace(/[^\d]/g, '').slice(0, 15);
+  });
+  $('#redeemForm').addEventListener('submit', handleRedeemSubmit);
+
+  // History / refresh buttons
   $('#refreshHistoryBtn').addEventListener('click', () => { refreshMyHistory(); toast('Historial actualizado.', 'info'); });
-  $('#refreshMyHistoryBtn').addEventListener('click', () => { refreshMyHistory(); toast('Historial actualizado.', 'info'); });
   $('#refreshMyRedeemsBtn').addEventListener('click', () => { refreshMyRedeems(); toast('Solicitudes actualizadas.', 'info'); });
-  $('#refreshProfileBtn').addEventListener('click', async () => { await refreshMe(false); toast('Perfil actualizado.', 'info'); });
+
+  // Referral copy
+  $('#copyRefLinkBtn').addEventListener('click', async () => {
+    const link = $('#refLinkInput').value.trim();
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Enlace de referido copiado.', 'success');
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = link; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+      toast('Enlace de referido copiado.', 'success');
+    }
+  });
+  $$('#copyRefCodeBtn, #copyRefCodeBtn2').forEach(button => button.addEventListener('click', async () => {
+    const code = ($('#profileRefCode').textContent || '').trim();
+    if (!code || code === '-') return;
+    try {
+      await navigator.clipboard.writeText(code);
+      toast('Código de referido copiado.', 'success');
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = code; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+      toast('Código de referido copiado.', 'success');
+    }
+  }));
 
   // Gift
   $('#giftForm').addEventListener('submit', handleGiftSubmit);
@@ -1742,71 +1898,28 @@ function bindEvents() {
   $('#supportForm').addEventListener('submit', handleSupportSubmit);
   $('#refreshSupportBtn').addEventListener('click', () => { refreshSupportMessages(); toast('Chat actualizado.', 'info'); });
 
-  // Redeem modal
-  $('#redeemModalClose').addEventListener('click', closeRedeemModal);
-  $('#redeemModalBackdrop').addEventListener('click', closeRedeemModal);
-  $('#redeemCancelBtn').addEventListener('click', closeRedeemModal);
-  $('#redeemForm').addEventListener('submit', handleRedeemSubmit);
-  $$('#redeemForm input[name="contactMethod"]').forEach(r => r.addEventListener('change', updateContactMethodUI));
+  $('#logoutBtn2').addEventListener('click', () => handleLogout());
+  $('#refreshProfileBtn').addEventListener('click', () => refreshMe());
+  $('#refreshRankingsBtn').addEventListener('click', refreshRankings);
 
-  // Confirm modal
-  $('#confirmModalClose').addEventListener('click', () => closeConfirmModal(false));
-  $('#confirmModalBackdrop').addEventListener('click', () => closeConfirmModal(false));
-  $('#confirmCancelBtn').addEventListener('click', () => closeConfirmModal(false));
-  $('#confirmOkBtn').addEventListener('click', () => closeConfirmModal(true));
-
-  // Escape closes modals
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (!$('#confirmModal').classList.contains('hidden')) { closeConfirmModal(false); return; }
-      if (!$('#redeemModal').classList.contains('hidden')) { closeRedeemModal(); return; }
-      // close sidebar
-      $('.sidebar')?.classList.remove('open');
-      $('#sidebarOverlay')?.classList.remove('show');
-    }
-  });
-
-  // Avatar header click
-  $('#headerAvatarBtn').addEventListener('click', () => showView('profile'));
-
-  bindCopyButtons();
-}
-/* ====== INIT ====== */
-function showAppFromSession() {
-  const session = loadSession();
-  if (session && session.token && session.user) {
-    state.token = session.token;
-    state.user = session.user;
-    return true;
-  }
-  return false;
 }
 
-async function bootstrap() {
+/* ====== ARRANQUE ====== */
+function bootstrap() {
   initTheme();
   initAuthUI();
+  wireEvents();
   initNavigation();
-  bindEvents();
   populateCountrySelect();
+  syncHourlyUI();
   startHourlyTicker();
   syncDailyMissionUI();
   syncStreakMissionUI();
-  resetAdUI();
+  updateContactMethodUI();
+  startAdBlockMonitor();
 
-  // Load config early (works even before login for packages display later)
-  loadPublicConfig();
-
-  if (showAppFromSession()) {
-    showApp();
-    // refresh in background
-    refreshMe(true).then(() => { renderUser(); renderPackages(); });
-    refreshMyHistory();
-    refreshRecentRedeems();
-  } else {
-    showAuth();
-  }
-
-  // If URL has ?ref=, the auth UI already prefilled and switched to register.
+  // Try restore session
+  restoreSession();
 
   // Banner: detect click via focus/blur/visibility (ad scripts often use iframes)
   const bannerSlot = $('#bannerSlot');
@@ -1816,65 +1929,3 @@ async function bootstrap() {
 }
 
 document.addEventListener('DOMContentLoaded', bootstrap);
-
-/* ====== SOPORTE / CHAT ====== */
-function renderSupportMessages(messages) {
-  const container = $('#supportMessages');
-  if (!container) return;
-  if (!messages || !messages.length) {
-    container.innerHTML = `
-      <div class="empty-state small">
-        <span class="empty-icon">💬</span>
-        <p>Aún no hay mensajes. Escribe tu consulta y te responderemos por aquí.</p>
-      </div>`;
-    return;
-  }
-  container.innerHTML = messages.map(m => {
-    const isSupport = String(m.sender) === 'support';
-    const name = isSupport ? 'Prizgames Support' : 'Tú';
-    const badge = isSupport ? '<span class="msg-verified" title="Cuenta verificada">✓</span>' : '';
-    return `
-      <div class="chat-msg ${isSupport ? 'from-support' : 'from-user'}">
-        <div class="chat-msg-meta">
-          <span class="chat-msg-name">${isSupport ? '<span class="chat-support-name">Prizgames Support</span>' + badge : escapeHtml(name)}</span>
-          <span class="chat-msg-time">${escapeHtml(formatDate(m.fecha))}</span>
-        </div>
-        <div class="chat-msg-bubble">${escapeHtml(m.message || '')}</div>
-      </div>
-    `;
-  }).join('');
-  container.scrollTop = container.scrollHeight;
-}
-
-async function refreshSupportMessages(silent = false) {
-  if (!state.token) return;
-  try {
-    const res = await api('getSupportMessages', {});
-    if (!res.ok) throw new Error(res.error || 'Error');
-    renderSupportMessages(res.messages || []);
-  } catch (err) {
-    if (!silent) console.warn('support messages error', err);
-  }
-}
-
-async function handleSupportSubmit(e) {
-  e.preventDefault();
-  const errEl = $('#supportError');
-  const input = $('#supportInput');
-  errEl.textContent = '';
-  const message = (input.value || '').trim();
-  if (!message) { errEl.textContent = 'Escribe un mensaje.'; return; }
-  const btn = $('#supportSendBtn');
-  setBtnLoading(btn, true);
-  try {
-    const res = await api('sendSupportMessage', { message });
-    if (!res.ok) { errEl.textContent = res.error || 'No se pudo enviar.'; return; }
-    input.value = '';
-    toast(res.message || 'Mensaje enviado.', 'success');
-    await refreshSupportMessages(true);
-  } catch (err) {
-    errEl.textContent = err.message || 'Error de conexión.';
-  } finally {
-    setBtnLoading(btn, false);
-  }
-}

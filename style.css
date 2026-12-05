@@ -1751,3 +1751,93 @@ html[data-theme="light"] .banner-slot { background: #f5f9fd; }
   z-index: 2;
   cursor: pointer;
 }
+/* ========== ADBLOCK DETECTOR OVERLAY ========== */
+.adblock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: rgba(4, 8, 18, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.adblock-overlay.hidden { display: none !important; }
+.adblock-card {
+  width: min(560px, 100%);
+  background: linear-gradient(180deg, rgba(16, 28, 52, 0.98), rgba(10, 18, 36, 0.98));
+  border: 1px solid rgba(255, 90, 120, 0.35);
+  border-radius: 24px;
+  padding: 34px 28px;
+  text-align: center;
+  box-shadow: 0 30px 80px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.04);
+}
+html[data-theme="light"] .adblock-card {
+  background: #ffffff;
+  border-color: rgba(220, 60, 90, 0.25);
+}
+.adblock-icon {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 18px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  font-weight: 900;
+  color: #ff6b86;
+  background: rgba(255, 80, 110, 0.12);
+  border: 1px solid rgba(255, 80, 110, 0.3);
+}
+.adblock-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 4vw, 1.9rem);
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 12px;
+  line-height: 1.2;
+}
+.adblock-text {
+  color: var(--text-muted);
+  font-size: 0.94rem;
+  line-height: 1.75;
+  margin-bottom: 20px;
+}
+.adblock-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 auto 22px;
+  max-width: 380px;
+  text-align: left;
+}
+.adblock-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.06);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+html[data-theme="light"] .adblock-step { background: #f6f9fc; border-color: #e4ebf2; }
+.adblock-step span {
+  width: 26px; height: 26px;
+  border-radius: 8px;
+  background: rgba(0,240,255,0.12);
+  color: var(--accent);
+  display: grid; place-items: center;
+  font-weight: 800; font-size: 0.76rem;
+  flex-shrink: 0;
+}
+.adblock-note {
+  margin-top: 14px;
+  font-size: 0.74rem;
+  color: var(--text-dim);
+  line-height: 1.6;
+}
+body.adblock-detected { overflow: hidden !important; }

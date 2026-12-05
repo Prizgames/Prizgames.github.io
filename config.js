@@ -10,10 +10,10 @@ window.PRIZGAMES_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbzjYd00xSsKz29yvE6dYwFIybLLOH_JDXAOmB0L34zoDEb89bqoQn-IzkXIZ3HiFt-c/exec',
 
   // Video (VAST) para "Ver anuncio" - se reproduce con Google IMA SDK
-  // Recomendado: usar este VAST tag con IMA SDK (mejor visualizaci?n en la plataforma).
+  // Recomendado: usar este VAST tag con IMA SDK (mejor visualización en la plataforma).
   VAST_TAG_URL: 'https://funny-tooth.com/dNm_F/z.dDG/N/vEZJGqUT/SeHmC9lueZ_Usl/kHPDT/c/2/OVTcc/yjN/ziMUthN/zqYL5/NMz/II3CNbwy',
 
-  // Alternativa VAST for Google Ad Manager (tambi?n compatible con IMA SDK):
+  // Alternativa VAST for Google Ad Manager (también compatible con IMA SDK):
   // VAST_TAG_URL_GAM: 'https://funny-tooth.com/d/mjF.zPdVGqNlv/Z/GZUU/zeUmo9iudZpUblfkdPYT/ci2/OkT/chywNlzkMItkNtzUY_5BNtznIa3jN/yyZps/aRWh1NpndRDK0-xL'
 
   // Banner (bonus horario) - script de red publicitaria
