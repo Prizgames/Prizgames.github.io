@@ -1,4 +1,4 @@
-/**
+﻿/**
  * PRIZGAMES - Frontend App
  * ==========================================
  * La URL de la API se configura en public/config.js (window.PRIZGAMES_CONFIG.API_URL)
@@ -169,7 +169,8 @@ const VIEW_TITLES = {
   shop: 'Tienda / Canjes',
   rankings: 'Rankings',
   referrals: 'Referidos',
-  profile: 'Mi perfil'
+  profile: 'Mi perfil',
+  support: 'Soporte'
 };
 
 function showView(viewName) {
@@ -189,6 +190,7 @@ function showView(viewName) {
   if (name === 'shop') { refreshMyHistory(); refreshMyRedeems(); }
   if (name === 'rankings') { refreshRankings(); refreshRecentRedeems(true); }
   if (name === 'profile') { refreshMe(); }
+  if (name === 'support') { refreshSupportMessages(); }
 }
 
 function initNavigation() {
@@ -455,27 +457,34 @@ function handleLogout(silent = false) {
   switchAuthTab('login');
   if (!silent) toast('Sesión cerrada.', 'info');
 }
-/* ====== ANUNCIOS (SIMULADO CON TIMER) ====== */
+/* ====== ANUNCIOS VIDEO (VAST + Google IMA SDK) ====== */
+let adsLoader = null;
+let adsManager = null;
+let adDisplayContainer = null;
+let imaInitialized = false;
+
 function resetAdUI() {
-  $('#adIdle').classList.remove('hidden');
-  $('#adRunning').classList.add('hidden');
-  $('#adTimerNum').textContent = String(AD_TIMER_SECONDS);
-  setAdRingProgress(0);
+  const idle = $('#adIdle');
+  const running = $('#adRunning');
+  if (idle) idle.classList.remove('hidden');
+  if (running) running.classList.add('hidden');
   const btn = $('#watchAdBtn');
-  btn.disabled = false;
-  btn.querySelector('.btn-text').textContent = 'Ver anuncio';
+  if (btn) { btn.disabled = false; btn.querySelector('.btn-text').textContent = 'Ver anuncio'; }
+  const hint = $('#adRunningHint');
+  if (hint) hint.textContent = 'Completa el anuncio para reclamar.';
+  destroyIma();
 }
-function setAdRingProgress(pct) {
-  const circle = $('#adRingFg');
-  if (!circle) return;
-  const circumference = 2 * Math.PI * 42; // r=42
-  const offset = circumference * (1 - Math.max(0, Math.min(1, pct)));
-  circle.style.strokeDasharray = circumference.toFixed(2);
-  circle.style.strokeDashoffset = offset.toFixed(2);
-}
-function stopAdTimer() {
-  if (state.adInterval) { clearInterval(state.adInterval); state.adInterval = null; }
-  state.adRunning = false;
+function stopAdTimer() { /* no-op (kept for compatibility) */ }
+function destroyIma() {
+  try { if (adsManager) { adsManager.destroy(); adsManager = null; } } catch(e) {}
+  try { if (adsLoader) { adsLoader.destroy(); adsLoader = null; } } catch(e) {}
+  try {
+    const container = $('#adContainer');
+    if (container) container.innerHTML = '';
+  } catch(e) {}
+  const video = $('#adVideoElement');
+  if (video) { try { video.pause(); video.src=''; video.load(); } catch(e){} }
+  imaInitialized = false;
 }
 
 async function startAdFlow() {
@@ -484,35 +493,123 @@ async function startAdFlow() {
   msg.textContent = '';
 
   if (!isApiConfigured()) {
-    toast('Configura la API_URL en app.js para conectar con el backend.', 'error');
+    toast('Configura la API_URL en public/config.js para conectar con el backend.', 'error');
+    return;
+  }
+  const vastUrl = (window.PRIZGAMES_CONFIG && window.PRIZGAMES_CONFIG.VAST_TAG_URL) || '';
+  if (!vastUrl) {
+    toast('Falta configurar VAST_TAG_URL en public/config.js.', 'error');
+    return;
+  }
+  if (typeof google === 'undefined' || !google.ima) {
+    toast('No se pudo cargar el reproductor de anuncios (IMA SDK). Revisa tu conexi?n o bloqueador.', 'error');
     return;
   }
 
   state.adRunning = true;
-  state.adSecondsLeft = AD_TIMER_SECONDS;
   $('#adIdle').classList.add('hidden');
   $('#adRunning').classList.remove('hidden');
   const btn = $('#watchAdBtn');
   btn.disabled = true;
-  btn.querySelector('.btn-text').textContent = 'Viendo anuncio...';
-  $('#adTimerNum').textContent = String(state.adSecondsLeft);
-  setAdRingProgress(0);
+  btn.querySelector('.btn-text').textContent = 'Cargando anuncio...';
 
-  state.adInterval = setInterval(async () => {
-    state.adSecondsLeft -= 1;
-    const elapsed = AD_TIMER_SECONDS - state.adSecondsLeft;
-    const pct = elapsed / AD_TIMER_SECONDS;
-    $('#adTimerNum').textContent = String(Math.max(0, state.adSecondsLeft));
-    setAdRingProgress(pct);
+  const videoEl = $('#adVideoElement');
+  const adContainerEl = $('#adContainer');
 
-    if (state.adSecondsLeft <= 0) {
-      stopAdTimer();
-      $('#adTimerNum').textContent = '0';
-      setAdRingProgress(1);
-      btn.querySelector('.btn-text').textContent = 'Acreditando...';
-      await claimAdReward();
-    }
-  }, 1000);
+  try {
+    destroyIma();
+    adDisplayContainer = new google.ima.AdDisplayContainer(adContainerEl, videoEl);
+    // Must be initialized from a user gesture
+    adDisplayContainer.initialize();
+
+    adsLoader = new google.ima.AdsLoader(adDisplayContainer);
+    adsLoader.addEventListener(google.ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED, onAdsManagerLoaded, false);
+    adsLoader.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, onAdError, false);
+
+    videoEl.addEventListener('ended', function() { /* content ended (no content) */ });
+
+    const adsRequest = new google.ima.AdsRequest();
+    adsRequest.adTagUrl = vastUrl;
+    // Use linear size based on container
+    const w = adContainerEl.clientWidth || 480;
+    const h = adContainerEl.clientHeight || 270;
+    adsRequest.linearAdSlotWidth = w;
+    adsRequest.linearAdSlotHeight = h;
+    adsRequest.nonLinearAdSlotWidth = w;
+    adsRequest.nonLinearAdSlotHeight = 150;
+    adsRequest.setAdWillAutoPlay(true);
+    adsRequest.setAdWillPlayMuted(false);
+
+    adsLoader.requestAds(adsRequest);
+  } catch (err) {
+    console.error('IMA init error', err);
+    onAdError({ getError: () => ({ getMessage: () => err.message || 'Error iniciando anuncio' }) });
+  }
+}
+
+function onAdsManagerLoaded(adsManagerLoadedEvent) {
+  try {
+    const adsRenderingSettings = new google.ima.AdsRenderingSettings();
+    adsRenderingSettings.restoreCustomPlaybackStateOnAdBreakComplete = true;
+    adsManager = adsManagerLoadedEvent.getAdsManager($('#adVideoElement'), adsRenderingSettings);
+
+    adsManager.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, onAdError);
+    adsManager.addEventListener(google.ima.AdEvent.Type.CONTENT_PAUSE_REQUESTED, () => { try { $('#adVideoElement').pause(); } catch(e){} });
+    adsManager.addEventListener(google.ima.AdEvent.Type.CONTENT_RESUME_REQUESTED, () => {});
+    adsManager.addEventListener(google.ima.AdEvent.Type.LOADED, () => {
+      const btn = $('#watchAdBtn');
+      if (btn) btn.querySelector('.btn-text').textContent = 'Viendo anuncio...';
+    });
+    adsManager.addEventListener(google.ima.AdEvent.Type.COMPLETE, () => { /* single ad complete */ });
+    adsManager.addEventListener(google.ima.AdEvent.Type.ALL_ADS_COMPLETED, () => {
+      handleAdCompleted();
+    });
+    // Some networks fire SKIPPED; we do NOT reward on skip
+    adsManager.addEventListener(google.ima.AdEvent.Type.SKIPPED, () => {
+      handleAdSkipped();
+    });
+
+    const container = $('#adContainer');
+    const w = container.clientWidth || 480;
+    const h = container.clientHeight || 270;
+    adsManager.init(w, h, google.ima.ViewMode.NORMAL);
+    adsManager.start();
+  } catch (err) {
+    onAdError({ getError: () => ({ getMessage: () => err.message || 'Error al reproducir anuncio' }) });
+  }
+}
+
+function onAdError(adErrorEvent) {
+  const msg = $('#adCooldownMsg');
+  let errMsg = 'No se pudo cargar el anuncio. Intenta de nuevo.';
+  try { if (adErrorEvent && adErrorEvent.getError) errMsg = adErrorEvent.getError().getMessage() || errMsg; } catch(e){}
+  console.warn('Ad error:', errMsg);
+  if (msg) msg.textContent = 'No se pudo cargar el anuncio. Intenta nuevamente en unos segundos.';
+  toast('No se pudo cargar el anuncio. Intenta de nuevo.', 'error');
+  state.adRunning = false;
+  destroyIma();
+  resetAdUI();
+}
+
+function handleAdSkipped() {
+  const msg = $('#adCooldownMsg');
+  if (msg) msg.textContent = 'Debes ver el anuncio completo para recibir cr?ditos.';
+  toast('Anuncio saltado. Debes verlo completo.', 'error');
+  state.adRunning = false;
+  destroyIma();
+  resetAdUI();
+}
+
+async function handleAdCompleted() {
+  const btn = $('#watchAdBtn');
+  if (btn) btn.querySelector('.btn-text').textContent = 'Acreditando...';
+  try {
+    await claimAdReward();
+  } finally {
+    state.adRunning = false;
+    destroyIma();
+    resetAdUI();
+  }
 }
 
 async function claimAdReward() {
@@ -521,12 +618,12 @@ async function claimAdReward() {
   try {
     const res = await api('claimAd', { clientCompleted: true });
     if (!res.ok) {
-      msg.textContent = res.error || 'No se pudo acreditar el anuncio.';
+      if (msg) msg.textContent = res.error || 'No se pudo acreditar el anuncio.';
       toast(res.error || 'No se pudo acreditar el anuncio.', 'error');
-      resetAdUI();
       return;
     }
-    toast(res.message || `+${res.credited} créditos`, 'success');
+    toast(res.message || `+${res.credited} cr?ditos`, 'success');
+    markAdVideoWatchedToday();
     if (res.newBalance !== undefined) {
       updateStoredUser({ ...state.user, credits: res.newBalance });
       renderUser();
@@ -534,15 +631,18 @@ async function claimAdReward() {
       await refreshMe(true);
     }
     refreshMyHistory();
+    syncActivityMissionUI();
   } catch (err) {
-    msg.textContent = err.message || 'Error de conexión.';
-    toast(err.message || 'Error de conexión.', 'error');
-  } finally {
-    resetAdUI();
+    if (msg) msg.textContent = err.message || 'Error de conexi?n.';
+    toast(err.message || 'Error de conexi?n.', 'error');
   }
 }
 
-/* ====== BONUS HORARIO ====== */
+/* ====== BONUS HORARIO (BANNER AD) ====== */
+const BANNER_WAIT_SECONDS = 5;
+let bannerScriptLoaded = false;
+let bannerFlowState = { clickedAt: 0, waiting: false, canClaim: false };
+
 function getHourlyNext() {
   const v = localStorage.getItem(STORAGE_KEYS.hourlyNext);
   return v ? Number(v) : 0;
@@ -563,10 +663,11 @@ function syncHourlyUI() {
   const btn = $('#claimHourlyBtn');
   const bar = $('#hourlyBar');
   const msg = $('#hourlyCooldownMsg');
+  if (!timerEl || !btn) return;
   const next = getHourlyNext();
   const now = Date.now();
   const remaining = next - now;
-  const totalMs = 60 * 60 * 1000;
+  const totalMs = 5 * 60 * 1000;
 
   if (remaining > 0) {
     timerEl.textContent = formatCountdown(remaining);
@@ -575,42 +676,173 @@ function syncHourlyUI() {
     btn.querySelector('.btn-text').textContent = 'Espera el cooldown';
     const donePct = ((totalMs - remaining) / totalMs) * 100;
     bar.style.width = Math.max(0, Math.min(100, donePct)) + '%';
-    msg.textContent = 'Podrás reclamar cuando el contador llegue a 00:00.';
+    if (msg) msg.textContent = 'Podr?s intentarlo de nuevo cuando termine el contador.';
   } else {
     timerEl.textContent = 'Disponible ahora';
     timerEl.classList.add('ready');
     btn.disabled = false;
-    btn.querySelector('.btn-text').textContent = 'Reclamar bonus';
+    // if we are in the middle of banner flow, keep appropriate label
+    if (bannerFlowState.canClaim) {
+      btn.querySelector('.btn-text').textContent = 'Reclamar bonus';
+      if (msg) msg.textContent = 'Banner confirmado. Reclama tu bonus.';
+    } else if (bannerFlowState.waiting) {
+      btn.querySelector('.btn-text').textContent = 'Esperando...';
+      btn.disabled = true;
+      if (msg) msg.textContent = 'Espera 5 segundos y vuelve a esta pesta?a.';
+    } else {
+      btn.querySelector('.btn-text').textContent = 'Ver anuncio';
+      if (msg && !msg.textContent.includes('Error') && !msg.textContent.includes('No se pudo')) msg.textContent = '';
+    }
     bar.style.width = '100%';
-    msg.textContent = '';
   }
 }
 function startHourlyTicker() {
   if (state.hourlyInterval) clearInterval(state.hourlyInterval);
-  state.hourlyInterval = setInterval(syncHourlyUI, 1000);
+  state.hourlyInterval = setInterval(() => { syncHourlyUI(); checkBannerReturn(); }, 1000);
   syncHourlyUI();
 }
 
+function loadBannerScript() {
+  if (bannerScriptLoaded) return;
+  const src = (window.PRIZGAMES_CONFIG && window.PRIZGAMES_CONFIG.BANNER_AD_SRC) || '';
+  if (!src) return;
+  const container = $('#bannerAdContainer');
+  if (!container) return;
+  container.innerHTML = '';
+  const s = document.createElement('script');
+  s.async = true;
+  s.dataset.cfasync = 'false';
+  s.referrerPolicy = 'no-referrer-when-downgrade';
+  s.src = src.startsWith('//') ? (window.location.protocol + src) : src;
+  // The ad network script expects to be inserted in document flow; append to container
+  container.appendChild(s);
+  bannerScriptLoaded = true;
+}
+
+function resetBannerUI() {
+  const idle = $('#bannerIdle');
+  const running = $('#bannerRunning');
+  if (idle) idle.classList.remove('hidden');
+  if (running) running.classList.add('hidden');
+  bannerFlowState = { clickedAt: 0, waiting: false, canClaim: false };
+  const btn = $('#claimHourlyBtn');
+  if (btn) { btn.disabled = false; btn.querySelector('.btn-text').textContent = 'Ver anuncio'; }
+  syncHourlyUI();
+}
+
+function startBannerFlow() {
+  if (getHourlyNext() > Date.now()) { syncHourlyUI(); return; }
+  const msg = $('#hourlyCooldownMsg');
+  if (msg) msg.textContent = '';
+  const idle = $('#bannerIdle');
+  const running = $('#bannerRunning');
+  if (idle) idle.classList.add('hidden');
+  if (running) running.classList.remove('hidden');
+  loadBannerScript();
+  bannerFlowState = { clickedAt: 0, waiting: false, canClaim: false, armed: true };
+  const label = $('#bannerStatusLabel');
+  if (label) label.textContent = 'Toca el banner y espera 5 segundos...';
+  const btn = $('#claimHourlyBtn');
+  if (btn) { btn.disabled = true; btn.querySelector('.btn-text').textContent = 'Toca el banner'; }
+  if (msg) msg.textContent = 'Toca el banner, espera 5 segundos y vuelve para reclamar.';
+}
+
+function onBannerClicked() {
+  if (getHourlyNext() > Date.now()) return;
+  if (bannerFlowState.canClaim) return;
+  if (!bannerFlowState.armed && !bannerFlowState.waiting) return;
+  // mark click time (first time only)
+  if (!bannerFlowState.clickedAt) bannerFlowState.clickedAt = Date.now();
+  bannerFlowState.waiting = true;
+  bannerFlowState.canClaim = false;
+  const label = $('#bannerStatusLabel');
+  if (label) label.textContent = 'Banner abierto. Espera 5 segundos y vuelve...';
+  const hint = $('#bannerHint');
+  if (hint) hint.textContent = 'Esperando 5 segundos... luego vuelve a esta pesta?a.';
+  const btn = $('#claimHourlyBtn');
+  if (btn) { btn.disabled = true; btn.querySelector('.btn-text').textContent = 'Espera 5s...'; }
+  setTimeout(() => { checkBannerReturn(); }, 5200);
+}
+
+// Detect when user leaves/returns (ad click usually opens new tab or focuses ad)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    // if banner flow is armed, count as click
+    if (bannerFlowState.armed && !bannerFlowState.clickedAt && getHourlyNext() <= Date.now()) {
+      onBannerClicked();
+    }
+  } else {
+    checkBannerReturn();
+  }
+});
+window.addEventListener('blur', () => {
+  if (bannerFlowState.armed && !bannerFlowState.clickedAt && getHourlyNext() <= Date.now()) {
+    onBannerClicked();
+  }
+});
+
+function checkBannerReturn() {
+  if (!bannerFlowState.waiting || bannerFlowState.canClaim) return;
+  const elapsed = Date.now() - (bannerFlowState.clickedAt || 0);
+  if (elapsed >= BANNER_WAIT_SECONDS * 1000) {
+    // User must have come back (tab visible) or enough time passed
+    if (document.visibilityState === 'visible') {
+      bannerFlowState.waiting = false;
+      bannerFlowState.canClaim = true;
+      const label = $('#bannerStatusLabel');
+      if (label) label.textContent = '?Listo! Ya puedes reclamar tu bonus.';
+      const hint = $('#bannerHint');
+      if (hint) hint.textContent = 'Pulsa "Reclamar bonus" para acreditar.';
+      const btn = $('#claimHourlyBtn');
+      if (btn) { btn.disabled = false; btn.querySelector('.btn-text').textContent = 'Reclamar bonus'; }
+      const msg = $('#hourlyCooldownMsg');
+      if (msg) msg.textContent = 'Banner confirmado. Reclama tu bonus.';
+    }
+  } else {
+    const left = Math.ceil((BANNER_WAIT_SECONDS * 1000 - elapsed) / 1000);
+    const label = $('#bannerStatusLabel');
+    if (label) label.textContent = `Espera ${left}s y vuelve...`;
+    const btn = $('#claimHourlyBtn');
+    if (btn) { btn.disabled = true; btn.querySelector('.btn-text').textContent = `Espera ${left}s...`; }
+  }
+}
+
 async function handleClaimHourly() {
+  // If banner not started / not confirmed yet, start or guide flow
+  if (getHourlyNext() <= Date.now() && !bannerFlowState.canClaim) {
+    if (!bannerFlowState.waiting && !bannerFlowState.clickedAt) {
+      startBannerFlow();
+      return;
+    }
+    // waiting for return
+    checkBannerReturn();
+    if (!bannerFlowState.canClaim) {
+      toast('Toca el banner, espera 5 segundos y vuelve para reclamar.', 'info');
+      return;
+    }
+  }
+
   const btn = $('#claimHourlyBtn');
   const msg = $('#hourlyCooldownMsg');
-  msg.textContent = '';
+  if (msg) msg.textContent = '';
   setBtnLoading(btn, true);
   try {
     const res = await api('claimHourly', {});
     if (!res.ok) {
-      msg.textContent = res.error || 'No se pudo reclamar.';
+      if (msg) msg.textContent = res.error || 'No se pudo reclamar.';
       toast(res.error || 'No se pudo reclamar.', 'error');
-      // If server says cooldown remaining, sync
       if (res.cooldownRemainingMs) {
         setHourlyNext(Date.now() + Number(res.cooldownRemainingMs));
+        resetBannerUI();
         syncHourlyUI();
       }
       return;
     }
-    toast(res.message || `+${res.credited} créditos`, 'success');
-    const nextMs = Number(res.nextClaimMs || 3600000);
+    toast(res.message || `+${res.credited} cr?ditos`, 'success');
+    const nextMs = Number(res.nextClaimMs || (5 * 60 * 1000));
     setHourlyNext(Date.now() + nextMs);
+    markBannerBonusWatchedToday();
+    resetBannerUI();
     syncHourlyUI();
     if (res.newBalance !== undefined) {
       updateStoredUser({ ...state.user, credits: res.newBalance });
@@ -619,14 +851,16 @@ async function handleClaimHourly() {
       await refreshMe(true);
     }
     refreshMyHistory();
+    syncActivityMissionUI();
   } catch (err) {
-    msg.textContent = err.message || 'Error de conexión.';
-    toast(err.message || 'Error de conexión.', 'error');
+    if (msg) msg.textContent = err.message || 'Error de conexi?n.';
+    toast(err.message || 'Error de conexi?n.', 'error');
   } finally {
     setBtnLoading(btn, false);
   }
 }
-/* ====== MISIONES DIARIAS ====== */
+
+/* ====== MISIONES (SEMANAL + ACTIVIDAD DIARIA) ====== */
 function todayStr() {
   const d = new Date();
   const y = d.getFullYear();
@@ -640,65 +874,99 @@ function isClaimedToday(key) {
 function markClaimedToday(key) {
   localStorage.setItem(key, todayStr());
 }
+function weekKey() {
+  const d = new Date();
+  // ISO week-ish key: year-weekNumber
+  const onejan = new Date(d.getFullYear(),0,1);
+  const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
+  return d.getFullYear() + '-W' + week;
+}
+function isClaimedThisWeek(key) {
+  return localStorage.getItem(key) === weekKey();
+}
+function markClaimedThisWeek(key) {
+  localStorage.setItem(key, weekKey());
+}
+
+function markAdVideoWatchedToday() { localStorage.setItem('pg_ad_video_watched', todayStr()); }
+function markBannerBonusWatchedToday() { localStorage.setItem('pg_banner_bonus_watched', todayStr()); }
+function didWatchAdVideoToday() { return localStorage.getItem('pg_ad_video_watched') === todayStr(); }
+function didWatchBannerBonusToday() { return localStorage.getItem('pg_banner_bonus_watched') === todayStr(); }
+
 function syncDailyMissionUI() {
-  const claimed = isClaimedToday(STORAGE_KEYS.dailyClaimDate);
+  // Weekly check-in (reuses the old dailyCheckin card IDs)
+  const claimed = isClaimedThisWeek('pg_weekly_checkin');
   const status = $('#dailyMissionStatus');
   const btn = $('#claimDailyBtn');
   const msg = $('#dailyCooldownMsg');
+  if (!status || !btn) return;
   if (claimed) {
     status.classList.add('claimed');
-    status.querySelector('.mission-status-text').textContent = 'Reclamada hoy. Vuelve mañana.';
+    status.querySelector('.mission-status-text').textContent = 'Reclamada esta semana. Vuelve la pr?xima semana.';
     btn.disabled = true;
-    btn.querySelector('.btn-text').textContent = 'Ya reclamada hoy';
-    msg.textContent = 'Se reinicia cada día.';
+    btn.querySelector('.btn-text').textContent = 'Ya reclamada';
+    if (msg) msg.textContent = 'Se reinicia cada 7 d?as.';
   } else {
     status.classList.remove('claimed');
-    status.querySelector('.mission-status-text').textContent = 'Disponible hoy';
+    status.querySelector('.mission-status-text').textContent = 'Disponible esta semana';
     btn.disabled = false;
-    btn.querySelector('.btn-text').textContent = 'Reclamar misión diaria';
-    msg.textContent = '';
+    btn.querySelector('.btn-text').textContent = 'Reclamar misi?n semanal';
+    if (msg) msg.textContent = '';
   }
 }
-function syncStreakMissionUI() {
+
+function syncStreakMissionUI() { syncActivityMissionUI(); }
+function syncActivityMissionUI() {
   const claimed = isClaimedToday(STORAGE_KEYS.streakClaimDate);
   const status = $('#streakMissionStatus');
   const btn = $('#claimStreakBtn');
   const msg = $('#streakCooldownMsg');
+  if (!status || !btn) return;
+  const sawVideo = didWatchAdVideoToday();
+  const sawBanner = didWatchBannerBonusToday();
   if (claimed) {
     status.classList.add('claimed');
-    status.querySelector('.mission-status-text').textContent = 'Reclamada hoy. Vuelve mañana.';
+    status.querySelector('.mission-status-text').textContent = 'Reclamada hoy. Vuelve ma?ana.';
     btn.disabled = true;
     btn.querySelector('.btn-text').textContent = 'Ya reclamada hoy';
-    msg.textContent = 'Se reinicia cada día.';
+    if (msg) msg.textContent = 'Se reinicia cada d?a.';
+  } else if (sawVideo && sawBanner) {
+    status.classList.remove('claimed');
+    status.querySelector('.mission-status-text').textContent = '?Completada! Ya puedes reclamar.';
+    btn.disabled = false;
+    btn.querySelector('.btn-text').textContent = 'Reclamar misi?n actividad';
+    if (msg) msg.textContent = 'Viste los 2 anuncios hoy.';
   } else {
     status.classList.remove('claimed');
-    status.querySelector('.mission-status-text').textContent = 'Disponible hoy';
-    btn.disabled = false;
-    btn.querySelector('.btn-text').textContent = 'Reclamar misión actividad';
-    msg.textContent = '';
+    const parts = [];
+    parts.push(sawVideo ? '? Video' : '? Video');
+    parts.push(sawBanner ? '? Bonus banner' : '? Bonus banner');
+    status.querySelector('.mission-status-text').textContent = 'Progreso: ' + parts.join(' ? ');
+    btn.disabled = true;
+    btn.querySelector('.btn-text').textContent = 'Completa los 2 anuncios';
+    if (msg) msg.textContent = 'Debes ver el anuncio de video y el bonus horario (banner) hoy.';
   }
 }
 
-async function handleClaimDailyMission(missionId, btnId, msgId, storageKey, syncFn) {
+async function handleClaimDailyMission(missionId, btnId, msgId, storageKey, syncFn, isWeekly) {
   const btn = document.getElementById(btnId);
   const msg = document.getElementById(msgId);
-  msg.textContent = '';
+  if (msg) msg.textContent = '';
   setBtnLoading(btn, true);
   try {
     const res = await api('claimDailyMission', { missionId });
     if (!res.ok) {
-      msg.textContent = res.error || 'No se pudo reclamar.';
+      if (msg) msg.textContent = res.error || 'No se pudo reclamar.';
       toast(res.error || 'No se pudo reclamar.', 'error');
-      // If server says already claimed, mark locally too
       if (String(res.error || '').toLowerCase().includes('ya reclamaste')) {
-        markClaimedToday(storageKey);
+        if (isWeekly) markClaimedThisWeek(storageKey); else markClaimedToday(storageKey);
         syncFn();
       }
       return;
     }
-    markClaimedToday(storageKey);
+    if (isWeekly) markClaimedThisWeek(storageKey); else markClaimedToday(storageKey);
     syncFn();
-    toast(res.message || `+${res.credited} créditos`, 'success');
+    toast(res.message || `+${res.credited} cr?ditos`, 'success');
     if (res.newBalance !== undefined) {
       updateStoredUser({ ...state.user, credits: res.newBalance });
       renderUser();
@@ -707,12 +975,13 @@ async function handleClaimDailyMission(missionId, btnId, msgId, storageKey, sync
     }
     refreshMyHistory();
   } catch (err) {
-    msg.textContent = err.message || 'Error de conexión.';
-    toast(err.message || 'Error de conexión.', 'error');
+    if (msg) msg.textContent = err.message || 'Error de conexi?n.';
+    toast(err.message || 'Error de conexi?n.', 'error');
   } finally {
     setBtnLoading(btn, false);
   }
 }
+
 /* ====== TIENDA / PAQUETES ====== */
 function getPackages() {
   return (state.config && Array.isArray(state.config.packages) && state.config.packages.length)
@@ -732,7 +1001,7 @@ function renderPackages() {
     return `
       <div class="package-card glass ${featured ? 'featured' : ''}">
         ${tag}
-        <div class="package-icon">💎</div>
+        <div class="package-icon">◈</div>
         <div class="package-game">Roblox</div>
         <div class="package-amount">${escapeHtml(String(p.amount))}<span>Robux</span></div>
         <div class="package-price">${formatNumber(p.credits)} créditos</div>
@@ -1013,7 +1282,7 @@ function renderHistoryList(rows) {
           <span class="hi-type">${escapeHtml(r.tipo || 'Movimiento')}</span>
           <span class="hi-date">${escapeHtml(formatDate(r.fecha))}</span>
         </div>
-        <div class="hi-amount ${cls}">${escapeHtml(amount)} 💎</div>
+        <div class="hi-amount ${cls}">${escapeHtml(amount)} ◈</div>
       </div>
     `;
   }).join('');
@@ -1456,8 +1725,8 @@ function bindEvents() {
   // Earn
   $('#watchAdBtn').addEventListener('click', startAdFlow);
   $('#claimHourlyBtn').addEventListener('click', handleClaimHourly);
-  $('#claimDailyBtn').addEventListener('click', () => handleClaimDailyMission('daily_checkin', 'claimDailyBtn', 'dailyCooldownMsg', STORAGE_KEYS.dailyClaimDate, syncDailyMissionUI));
-  $('#claimStreakBtn').addEventListener('click', () => handleClaimDailyMission('daily_streak', 'claimStreakBtn', 'streakCooldownMsg', STORAGE_KEYS.streakClaimDate, syncStreakMissionUI));
+  $('#claimDailyBtn').addEventListener('click', () => handleClaimDailyMission('weekly_checkin', 'claimDailyBtn', 'dailyCooldownMsg', 'pg_weekly_checkin', syncDailyMissionUI, true));
+  $('#claimStreakBtn').addEventListener('click', () => handleClaimDailyMission('daily_activity', 'claimStreakBtn', 'streakCooldownMsg', STORAGE_KEYS.streakClaimDate, syncActivityMissionUI, false));
 
   // Rankings / history refresh
   $('#refreshRankingsBtn').addEventListener('click', () => { refreshRankings(); refreshRecentRedeems(true); toast('Rankings actualizados.', 'info'); });
@@ -1468,6 +1737,10 @@ function bindEvents() {
 
   // Gift
   $('#giftForm').addEventListener('submit', handleGiftSubmit);
+
+  // Support
+  $('#supportForm').addEventListener('submit', handleSupportSubmit);
+  $('#refreshSupportBtn').addEventListener('click', () => { refreshSupportMessages(); toast('Chat actualizado.', 'info'); });
 
   // Redeem modal
   $('#redeemModalClose').addEventListener('click', closeRedeemModal);
@@ -1534,6 +1807,74 @@ async function bootstrap() {
   }
 
   // If URL has ?ref=, the auth UI already prefilled and switched to register.
+
+  // Banner: detect click via focus/blur/visibility (ad scripts often use iframes)
+  const bannerSlot = $('#bannerSlot');
+  if (bannerSlot) {
+    bannerSlot.addEventListener('click', () => { if (bannerFlowState.armed) onBannerClicked(); });
+  }
 }
 
 document.addEventListener('DOMContentLoaded', bootstrap);
+
+/* ====== SOPORTE / CHAT ====== */
+function renderSupportMessages(messages) {
+  const container = $('#supportMessages');
+  if (!container) return;
+  if (!messages || !messages.length) {
+    container.innerHTML = `
+      <div class="empty-state small">
+        <span class="empty-icon">💬</span>
+        <p>Aún no hay mensajes. Escribe tu consulta y te responderemos por aquí.</p>
+      </div>`;
+    return;
+  }
+  container.innerHTML = messages.map(m => {
+    const isSupport = String(m.sender) === 'support';
+    const name = isSupport ? 'Prizgames Support' : 'Tú';
+    const badge = isSupport ? '<span class="msg-verified" title="Cuenta verificada">✓</span>' : '';
+    return `
+      <div class="chat-msg ${isSupport ? 'from-support' : 'from-user'}">
+        <div class="chat-msg-meta">
+          <span class="chat-msg-name">${isSupport ? '<span class="chat-support-name">Prizgames Support</span>' + badge : escapeHtml(name)}</span>
+          <span class="chat-msg-time">${escapeHtml(formatDate(m.fecha))}</span>
+        </div>
+        <div class="chat-msg-bubble">${escapeHtml(m.message || '')}</div>
+      </div>
+    `;
+  }).join('');
+  container.scrollTop = container.scrollHeight;
+}
+
+async function refreshSupportMessages(silent = false) {
+  if (!state.token) return;
+  try {
+    const res = await api('getSupportMessages', {});
+    if (!res.ok) throw new Error(res.error || 'Error');
+    renderSupportMessages(res.messages || []);
+  } catch (err) {
+    if (!silent) console.warn('support messages error', err);
+  }
+}
+
+async function handleSupportSubmit(e) {
+  e.preventDefault();
+  const errEl = $('#supportError');
+  const input = $('#supportInput');
+  errEl.textContent = '';
+  const message = (input.value || '').trim();
+  if (!message) { errEl.textContent = 'Escribe un mensaje.'; return; }
+  const btn = $('#supportSendBtn');
+  setBtnLoading(btn, true);
+  try {
+    const res = await api('sendSupportMessage', { message });
+    if (!res.ok) { errEl.textContent = res.error || 'No se pudo enviar.'; return; }
+    input.value = '';
+    toast(res.message || 'Mensaje enviado.', 'success');
+    await refreshSupportMessages(true);
+  } catch (err) {
+    errEl.textContent = err.message || 'Error de conexión.';
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}

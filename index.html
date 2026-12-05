@@ -232,6 +232,12 @@
           </span>
           <span class="nav-label">Mi perfil</span>
         </button>
+        <button class="nav-item" data-view="support">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </span>
+          <span class="nav-label">Soporte</span>
+        </button>
       </nav>
 
       <div class="sidebar-bottom">
@@ -256,7 +262,7 @@
         </div>
         <div class="header-right">
           <div class="balance-pill" title="Tu saldo de créditos">
-            <span class="balance-icon">💎</span>
+            <span class="balance-icon">◈</span>
             <span class="balance-amount" id="headerBalance">0</span>
             <span class="balance-label">créditos</span>
           </div>
@@ -297,13 +303,13 @@
             <div class="founder-icon">🏆</div>
             <div class="founder-copy">
               <strong>¡Eres uno de los 2 primeros fundadores!</strong>
-              <p>Ganaste <strong>1 código de canjeo gratis de 10 Robux</strong> por inauguración. El administrador te lo entregará por tu medio de contacto cuando lo solicites.</p>
+              <p>Tienes un premio de inauguración. Revisa tu chat de <button class="link-btn" data-view-goto="support" style="display:inline;">Soporte</button> para ver los detalles y coordinar la entrega de forma privada.</p>
             </div>
           </div>
 
           <div class="stats-grid">
             <div class="stat-card glass">
-              <div class="stat-card-icon cyan">💎</div>
+              <div class="stat-card-icon cyan">◈</div>
               <div class="stat-card-body">
                 <p class="stat-card-label">Saldo actual</p>
                 <p class="stat-card-value" id="statCredits">0</p>
@@ -419,7 +425,7 @@
             <div>
               <p class="eyebrow"><span class="eyebrow-line"></span>CENTRO DE RECOMPENSAS</p>
               <h3 class="section-title">Gana créditos</h3>
-              <p class="section-sub">Completa acciones, respeta los tiempos de espera y acumula saldo para tus canjes.</p>
+              <p class="section-sub">Gana cr?ditos viendo anuncios. Respeta los tiempos de espera y acumula saldo para tus canjes.</p>
             </div>
           </div>
 
@@ -427,32 +433,28 @@
             <!-- Ad card -->
             <div class="earn-card glass">
               <div class="earn-card-top">
-                <div class="earn-card-icon">📺</div>
-                <span class="earn-badge">Repetible</span>
+                <div class="earn-card-icon">?</div>
+                <span class="earn-badge">Video</span>
               </div>
               <h4 class="earn-card-title">Ver anuncio</h4>
-              <p class="earn-card-desc">Mira un anuncio completo y recibe créditos al instante. Debes esperar el temporizador para reclamar.</p>
+              <p class="earn-card-desc">Mira un anuncio de video completo y recibe cr?ditos al instante.</p>
               <div class="earn-reward">
-                <span class="earn-reward-amount">+<span id="earnRewardAd">20</span></span>
-                <span class="earn-reward-label">créditos</span>
+                <span class="earn-reward-amount">+<span id="earnRewardAd">10</span></span>
+                <span class="earn-reward-label">cr?ditos</span>
               </div>
               <div class="ad-sim" id="adSim">
                 <div class="ad-sim-screen" id="adSimScreen">
                   <div class="ad-sim-idle" id="adIdle">
-                    <div class="ad-play-icon">▶</div>
-                    <p>Anuncio de demostración</p>
-                    <small>Presiona "Ver anuncio" para iniciar el temporizador</small>
+                    <div class="ad-play-icon">?</div>
+                    <p>Anuncio de video</p>
+                    <small>Presiona "Ver anuncio" para reproducir</small>
                   </div>
                   <div class="ad-sim-running hidden" id="adRunning">
-                    <p class="ad-running-label">Anuncio en reproducción...</p>
-                    <div class="ad-timer-ring">
-                      <svg viewBox="0 0 100 100">
-                        <circle class="ad-ring-bg" cx="50" cy="50" r="42"/>
-                        <circle class="ad-ring-fg" id="adRingFg" cx="50" cy="50" r="42"/>
-                      </svg>
-                      <span class="ad-timer-num" id="adTimerNum">15</span>
+                    <div class="video-ad-wrap" id="videoAdWrap">
+                      <video id="adVideoElement" class="ad-video" playsinline></video>
+                      <div id="adContainer" class="ad-container"></div>
                     </div>
-                    <p class="ad-running-hint">Espera a que termine para reclamar</p>
+                    <p class="ad-running-hint" id="adRunningHint">Completa el anuncio para reclamar.</p>
                   </div>
                 </div>
               </div>
@@ -463,31 +465,48 @@
               <p class="earn-cooldown" id="adCooldownMsg"></p>
             </div>
 
-            <!-- Hourly bonus -->
+            <!-- Hourly bonus / banner ad -->
             <div class="earn-card glass">
               <div class="earn-card-top">
-                <div class="earn-card-icon">⏱️</div>
-                <span class="earn-badge cyan">Cada 1 hora</span>
+                <div class="earn-card-icon">?</div>
+                <span class="earn-badge cyan">Cada 5 min</span>
               </div>
               <h4 class="earn-card-title">Bonus horario</h4>
-              <p class="earn-card-desc">Reclama tu bonus una vez por hora. Vuelve cada 60 minutos para no perderlo.</p>
+              <p class="earn-card-desc">Mira un anuncio banner, t?calo y espera 5 segundos. Luego vuelve para reclamar. Puedes intentarlo cada 5 minutos.</p>
               <div class="earn-reward">
-                <span class="earn-reward-amount">+<span id="earnRewardHourly">10</span></span>
-                <span class="earn-reward-label">créditos</span>
+                <span class="earn-reward-amount">+<span id="earnRewardHourly">5</span></span>
+                <span class="earn-reward-label">cr?ditos</span>
               </div>
-              <div class="cooldown-box">
-                <p class="cooldown-label">Próximo reclamo en:</p>
+              <div class="ad-sim">
+                <div class="ad-sim-screen banner-ad-screen" id="bannerAdScreen">
+                  <div class="ad-sim-idle" id="bannerIdle">
+                    <div class="ad-play-icon">?</div>
+                    <p>Anuncio banner</p>
+                    <small>Presiona "Ver anuncio" y toca el banner</small>
+                  </div>
+                  <div class="ad-sim-running hidden" id="bannerRunning">
+                    <p class="ad-running-label" id="bannerStatusLabel">Toca el banner y espera 5 segundos...</p>
+                    <div class="banner-slot" id="bannerSlot">
+                      <div id="bannerAdContainer" class="banner-ad-container"></div>
+                      
+                    </div>
+                    <p class="ad-running-hint" id="bannerHint">Despu?s de tocarlo, espera 5s y vuelve aqu? para reclamar.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="cooldown-box" style="margin-top:14px;">
+                <p class="cooldown-label">Pr?ximo intento en:</p>
                 <p class="cooldown-timer" id="hourlyTimer">Disponible ahora</p>
                 <div class="cooldown-bar"><div class="cooldown-bar-fill" id="hourlyBar" style="width:100%"></div></div>
               </div>
               <button class="btn btn-primary btn-full" id="claimHourlyBtn">
-                <span class="btn-text">Reclamar bonus</span>
+                <span class="btn-text">Ver anuncio</span>
                 <span class="btn-spinner"></span>
               </button>
               <p class="earn-cooldown" id="hourlyCooldownMsg"></p>
             </div>
 
-            <!-- Daily mission -->
+                        <!-- Daily mission -->
             <div class="earn-card glass">
               <div class="earn-card-top">
                 <div class="earn-card-icon">📅</div>
@@ -557,7 +576,7 @@
             </div>
             <div class="shop-balance">
               <span class="shop-balance-label">Tu saldo:</span>
-              <span class="shop-balance-value"><span id="shopBalance">0</span> 💎</span>
+              <span class="shop-balance-value"><span id="shopBalance">0</span> ◈</span>
             </div>
           </div>
 
@@ -814,7 +833,7 @@
               <div class="form-group">
                 <label class="label" for="giftAmount">Cantidad de créditos</label>
                 <div class="input-wrap">
-                  <span class="input-icon">💎</span>
+                  <span class="input-icon">◈</span>
                   <input class="input" type="number" id="giftAmount" min="10" step="1" placeholder="Mínimo 10" required />
                 </div>
               </div>
@@ -915,6 +934,86 @@
               <div class="profile-actions">
                 <button class="btn btn-ghost" id="refreshProfileBtn">Actualizar datos</button>
                 <button class="btn btn-danger-soft" id="logoutBtn2">Cerrar sesión</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== SUPPORT VIEW ========== -->
+        <section id="view-support" class="view">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span>AYUDA</p>
+              <h3 class="section-title">Soporte</h3>
+              <p class="section-sub">Chatea con el equipo de PrizGames. Responderemos en un plazo de <strong>24 horas o menos</strong>.</p>
+            </div>
+            <button class="btn btn-ghost" id="refreshSupportBtn">Actualizar</button>
+          </div>
+
+          <div class="support-layout">
+            <div class="panel glass support-chat-panel">
+              <div class="support-chat-header">
+                <div class="support-agent">
+                  <div class="support-agent-avatar">
+                    <span class="support-agent-icon">P</span>
+                    <span class="verified-badge" title="Verificado">✓</span>
+                  </div>
+                  <div class="support-agent-meta">
+                    <div class="support-agent-name">Prizgames Support <span class="verified-pill">Verificado</span></div>
+                    <div class="support-agent-status">Soporte oficial · responde en 24 h o menos</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="support-messages" id="supportMessages" aria-live="polite">
+                <div class="empty-state small">
+                  <span class="empty-icon">💬</span>
+                  <p>Aún no hay mensajes. Escribe tu consulta y te responderemos por aquí.</p>
+                </div>
+              </div>
+
+              <form id="supportForm" class="support-compose" novalidate>
+                <div class="support-compose-row">
+                  <input class="input support-input" id="supportInput" type="text" placeholder="Escribe tu mensaje..." maxlength="1000" autocomplete="off" />
+                  <button type="submit" class="btn btn-primary" id="supportSendBtn">
+                    <span class="btn-text">Enviar</span>
+                    <span class="btn-spinner"></span>
+                  </button>
+                </div>
+                <p class="form-error" id="supportError" role="alert"></p>
+                <p class="field-hint">No compartas contraseñas. El equipo de soporte nunca te pedirá tu contraseña.</p>
+              </form>
+            </div>
+
+            <div class="panel glass support-info-panel">
+              <div class="panel-header">
+                <div>
+                  <p class="panel-eyebrow">Información</p>
+                  <h3 class="panel-title">¿Cómo funciona?</h3>
+                </div>
+              </div>
+              <div class="profile-info-blocks">
+                <div class="pib">
+                  <div class="pib-icon">🕒</div>
+                  <div>
+                    <strong>Tiempo de respuesta</strong>
+                    <p>Recibirás respuesta en un plazo de <strong>24 horas o menos</strong>.</p>
+                  </div>
+                </div>
+                <div class="pib">
+                  <div class="pib-icon">🔒</div>
+                  <div>
+                    <strong>Chat privado</strong>
+                    <p>Este chat es privado entre tú y el equipo oficial de PrizGames.</p>
+                  </div>
+                </div>
+                <div class="pib">
+                  <div class="pib-icon">🎁</div>
+                  <div>
+                    <strong>Premios y canjes</strong>
+                    <p>Si ganaste un premio o tienes un problema con un canje, escríbenos por aquí.</p>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1045,7 +1144,9 @@
     </div>
   </div>
 
+  <script src="https://imasdk.googleapis.com/js/sdkloader/ima3.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
+
