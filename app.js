@@ -75,13 +75,13 @@ function shortDate(value) {
 }
 
 function toast(message, type = 'info', durationMs = 3800) {
-  const container = #toastContainer;
+  const container = $('#toastContainer');
   const el = document.createElement('div');
-  el.className = 	oast ;
+  el.className = `toast ${type}`;
   el.textContent = message;
   container.appendChild(el);
   const ms = Math.max(1200, Number(durationMs) || 3800);
-  el.style.animation = 	oastIn 0.25s ease, toastOut 0.25s ease ms forwards;
+  el.style.animation = `toastIn 0.25s ease, toastOut 0.25s ease ${Math.max(0, ms - 300)}ms forwards`;
   setTimeout(() => { el.remove(); }, ms);
 }
 
