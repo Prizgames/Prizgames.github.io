@@ -1312,6 +1312,8 @@ html[data-theme="light"] .ref-stat { background: #f7fafd; border-color: #e8eef5;
 .ref-stat-value { display: block; font-family: var(--font-display); font-size: 1.6rem; font-weight: 900; color: var(--text); margin-bottom: 4px; line-height: 1.1; }
 .ref-stat-value.accent { color: var(--accent); }
 .ref-stat-label { display: block; font-size: 0.74rem; color: var(--text-muted); font-weight: 600; }
+.referral-earnings-panel { margin-top: 22px; }
+.referral-earnings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 
 /* Gift form */
 .gift-form {
@@ -1532,6 +1534,7 @@ html[data-theme="light"] .contact-method-card { background: #f8fbfe; }
   .balance-pill { padding: 8px 10px; gap: 6px; }
   .redeem-summary { grid-template-columns: 1fr; }
   .contact-methods { grid-template-columns: 1fr; }
+  .referral-earnings-grid { grid-template-columns: 1fr; }
   .referral-hero-left { flex-direction: column; }
   .referral-link-box { flex-direction: column; }
   .referral-link-box .btn { width: 100%; }

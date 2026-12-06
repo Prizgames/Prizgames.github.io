@@ -196,6 +196,7 @@ function showView(viewName) {
   if (name === 'shop') { refreshMyHistory(); refreshMyRedeems(); }
   if (name === 'rankings') { refreshRankings(); refreshRecentRedeems(true); }
   if (name === 'profile') { refreshMe(); }
+  if (name === 'referrals') { refreshMe(true); }
 }
 
 function initNavigation() {
@@ -312,6 +313,8 @@ function renderUser() {
 
   $('#refCodeBig').textContent = u.referralCode || '------';
   $('#refTotalCount').textContent = formatNumber(u.totalReferrals || 0);
+  $('#refEarningsTotal').textContent = formatNumber(u.referralEarnings || 0);
+  $('#refEarningsPending').textContent = formatNumber(u.referralPending || 0);
 
   // Referral link
   const link = buildReferralLink(u.referralCode);
@@ -327,10 +330,10 @@ function renderConfig() {
   const c = state.config;
   if (!c) return;
   const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-  setText('dashRewardAd', c.rewardAd || 10);
+  setText('dashRewardAd', c.rewardAd || 4);
   setText('dashRewardHourly', c.rewardHourly || 5);
   setText('dashRewardDaily', c.rewardDailyMission || 8);
-  setText('earnRewardAd', c.rewardAd || 10);
+  setText('earnRewardAd', c.rewardAd || 4);
   setText('earnRewardHourly', c.rewardHourly || 5);
   setText('earnRewardDaily', c.rewardDailyMission || 30);
   setText('earnRewardStreak', c.rewardStreakMission || 12);
@@ -372,7 +375,7 @@ async function loadPublicConfig() {
   } catch (e) {
     // fallback defaults
     state.config = {
-      rewardAd: 10, rewardHourly: 5, rewardDailyMission: 8, rewardStreakMission: 12,
+      rewardAd: 4, rewardHourly: 5, rewardDailyMission: 8, rewardStreakMission: 12,
       cooldownHourlyMinutes: 60,
       packages: defaultPackages()
     };
@@ -382,12 +385,12 @@ async function loadPublicConfig() {
 
 function defaultPackages() {
   return [
-    { id: 'rbx10',  amount: 10,  credits: 500,  label: '10 Robux' },
-    { id: 'rbx40',  amount: 40,  credits: 1800, label: '40 Robux' },
-    { id: 'rbx80',  amount: 80,  credits: 3400, label: '80 Robux' },
-    { id: 'rbx100', amount: 100, credits: 4200, label: '100 Robux' },
-    { id: 'rbx200', amount: 200, credits: 8000, label: '200 Robux' },
-    { id: 'rbx400', amount: 400, credits: 15000,label: '400 Robux' }
+    { id: 'rbx10',  amount: 10,  credits: 650,  label: '10 Robux' },
+    { id: 'rbx40',  amount: 40,  credits: 2340, label: '40 Robux' },
+    { id: 'rbx80',  amount: 80,  credits: 4420, label: '80 Robux' },
+    { id: 'rbx100', amount: 100, credits: 5460, label: '100 Robux' },
+    { id: 'rbx200', amount: 200, credits: 10400, label: '200 Robux' },
+    { id: 'rbx400', amount: 400, credits: 19500,label: '400 Robux' }
   ];
 }
 /* ====== AUTH HANDLERS ====== */
