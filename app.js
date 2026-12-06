@@ -27,9 +27,12 @@ const state = {
   adSecondsLeft: 0,
   adInterval: null,
   hourlyInterval: null,
-  pendingRedeemPackage: null
+  pendingRedeemPackage: null,
+  supportInterval: null,
+  supportRefreshPromise: null
 };
 let adBlockDetected = false;
+const SUPPORT_POLL_INTERVAL_MS = 15000;
 
 /* ====== UTILIDADES ====== */
 const $ = (sel, ctx = document) => ctx.querySelector(sel);
@@ -186,12 +189,13 @@ function showView(viewName) {
   const overlay = $('#sidebarOverlay');
   if (sidebar) sidebar.classList.remove('open');
   if (overlay) overlay.classList.remove('show');
+  if (name === 'support') startSupportPolling();
+  else stopSupportPolling();
   // lazy load per view
   if (name === 'dashboard') { refreshMyHistory(); refreshRecentRedeems(); }
   if (name === 'shop') { refreshMyHistory(); refreshMyRedeems(); }
   if (name === 'rankings') { refreshRankings(); refreshRecentRedeems(true); }
   if (name === 'profile') { refreshMe(); }
-  if (name === 'support') { refreshSupportMessages(); }
 }
 
 function initNavigation() {
@@ -471,6 +475,7 @@ function restoreSession() {
 }
 
 function handleLogout(silent = false) {
+  stopSupportPolling();
   clearSession();
   stopAdTimer();
   showAuth();
@@ -1428,8 +1433,14 @@ async function refreshMyRedeems() {
 function renderSupportMessages(messages) {
   const container = $('#supportMessages');
   if (!container) return;
+  const snapshot = JSON.stringify(messages);
+  if (container.dataset.messageSnapshot === snapshot) return;
+  const shouldScrollToBottom = !container.dataset.messageSnapshot ||
+    container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+
   if (!messages.length) {
     container.innerHTML = '<div class="empty-state small"><span class="empty-icon">💬</span><p>Aún no hay mensajes. Escribe tu consulta y te responderemos por aquí.</p></div>';
+    container.dataset.messageSnapshot = snapshot;
     return;
   }
 
@@ -1444,22 +1455,57 @@ function renderSupportMessages(messages) {
       <div class="chat-msg-bubble">${body}</div>
     </div>`;
   }).join('');
-  container.scrollTop = container.scrollHeight;
+  container.dataset.messageSnapshot = snapshot;
+  if (shouldScrollToBottom) container.scrollTop = container.scrollHeight;
 }
 
 async function refreshSupportMessages() {
-  if (!state.token) return;
-  const container = $('#supportMessages');
-  try {
-    const res = await api('getSupportMessages', {});
-    if (!res.ok) throw new Error(res.error || 'No se pudieron cargar los mensajes.');
-    renderSupportMessages(res.messages || []);
-  } catch (err) {
-    console.warn('Error al cargar soporte.', err);
-    if (container && !container.querySelector('.chat-msg')) {
-      container.textContent = 'No se pudieron cargar los mensajes. Inténtalo de nuevo.';
+  if (!state.token || state.currentView !== 'support') return;
+  if (state.supportRefreshPromise) return state.supportRefreshPromise;
+  state.supportRefreshPromise = (async () => {
+    const container = $('#supportMessages');
+    try {
+      const res = await api('getSupportMessages', {});
+      if (!res.ok) throw new Error(res.error || 'No se pudieron cargar los mensajes.');
+      if (!state.token || state.currentView !== 'support') return;
+      renderSupportMessages(res.messages || []);
+    } catch (err) {
+      console.warn('Error al cargar soporte.', err);
+      if (container && !container.querySelector('.chat-msg')) {
+        container.textContent = 'No se pudieron cargar los mensajes. Inténtalo de nuevo.';
+      }
+    } finally {
+      state.supportRefreshPromise = null;
     }
+  })();
+  return state.supportRefreshPromise;
+}
+
+function startSupportPolling() {
+  stopSupportPolling();
+  refreshSupportMessages();
+  state.supportInterval = window.setInterval(() => {
+    if (state.currentView === 'support' && !document.hidden) refreshSupportMessages();
+  }, SUPPORT_POLL_INTERVAL_MS);
+}
+
+function stopSupportPolling() {
+  if (state.supportInterval) {
+    clearInterval(state.supportInterval);
+    state.supportInterval = null;
   }
+}
+
+function closeSupportInfoMenu() {
+  const menu = $('#supportInfoMenu');
+  const button = $('#supportInfoMenuBtn');
+  if (menu) menu.classList.add('hidden');
+  if (button) button.setAttribute('aria-expanded', 'false');
+}
+
+function closeSupportInfoModal() {
+  closeModal('supportInfoModal');
+  $('#supportInfoMenuBtn').focus();
 }
 
 async function handleSupportSubmit(e) {
@@ -1848,7 +1894,11 @@ function wireEvents() {
     if (e.target && e.target.id === 'redeemModalBackdrop') closeRedeemModal();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeRedeemModal();
+    if (e.key === 'Escape') {
+      closeRedeemModal();
+      closeSupportInfoMenu();
+      if (!$('#supportInfoModal').classList.contains('hidden')) closeSupportInfoModal();
+    }
   });
 
   $$('input[name="contactMethod"]').forEach(r => {
@@ -1896,7 +1946,25 @@ function wireEvents() {
 
   // Support
   $('#supportForm').addEventListener('submit', handleSupportSubmit);
-  $('#refreshSupportBtn').addEventListener('click', () => { refreshSupportMessages(); toast('Chat actualizado.', 'info'); });
+  $('#supportInfoMenuBtn').addEventListener('click', () => {
+    const menu = $('#supportInfoMenu');
+    const isOpen = !menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', isOpen);
+    $('#supportInfoMenuBtn').setAttribute('aria-expanded', String(!isOpen));
+    if (!isOpen) $('#supportHowItWorksBtn').focus();
+  });
+  $('#supportHowItWorksBtn').addEventListener('click', () => {
+    closeSupportInfoMenu();
+    openModal('supportInfoModal');
+    $('#supportInfoModalClose').focus();
+  });
+  $('#supportInfoModalClose').addEventListener('click', closeSupportInfoModal);
+  $('#supportInfoModal').addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'supportInfoModalBackdrop') closeSupportInfoModal();
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.support-header-actions')) closeSupportInfoMenu();
+  });
 
   $('#logoutBtn2').addEventListener('click', () => handleLogout());
   $('#refreshProfileBtn').addEventListener('click', () => refreshMe());

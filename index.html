@@ -959,15 +959,6 @@
 
         <!-- ========== SUPPORT VIEW ========== -->
         <section id="view-support" class="view">
-          <div class="section-header">
-            <div>
-              <p class="eyebrow"><span class="eyebrow-line"></span>AYUDA</p>
-              <h3 class="section-title">Soporte</h3>
-              <p class="section-sub">Chatea con el equipo de PrizGames. Responderemos en un plazo de <strong>24 horas o menos</strong>.</p>
-            </div>
-            <button class="btn btn-ghost" id="refreshSupportBtn">Actualizar</button>
-          </div>
-
           <div class="support-layout">
             <div class="panel glass support-chat-panel">
               <div class="support-chat-header">
@@ -979,6 +970,14 @@
                   <div class="support-agent-meta">
                     <div class="support-agent-name">Prizgames Support <span class="verified-pill">Verificado</span></div>
                     <div class="support-agent-status">Soporte oficial · responde en 24 h o menos</div>
+                  </div>
+                </div>
+                <div class="support-header-actions">
+                  <button class="icon-btn support-menu-toggle" id="supportInfoMenuBtn" type="button" aria-label="Más opciones de soporte" aria-haspopup="true" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/></svg>
+                  </button>
+                  <div class="support-menu hidden" id="supportInfoMenu" role="menu">
+                    <button class="support-menu-item" id="supportHowItWorksBtn" type="button" role="menuitem">Cómo funciona</button>
                   </div>
                 </div>
               </div>
@@ -1002,38 +1001,6 @@
                 <p class="field-hint">No compartas contraseñas. El equipo de soporte nunca te pedirá tu contraseña.</p>
               </form>
             </div>
-
-            <div class="panel glass support-info-panel">
-              <div class="panel-header">
-                <div>
-                  <p class="panel-eyebrow">Información</p>
-                  <h3 class="panel-title">¿Cómo funciona?</h3>
-                </div>
-              </div>
-              <div class="profile-info-blocks">
-                <div class="pib">
-                  <div class="pib-icon">🕒</div>
-                  <div>
-                    <strong>Tiempo de respuesta</strong>
-                    <p>Recibirás respuesta en un plazo de <strong>24 horas o menos</strong>.</p>
-                  </div>
-                </div>
-                <div class="pib">
-                  <div class="pib-icon">🔒</div>
-                  <div>
-                    <strong>Chat privado</strong>
-                    <p>Este chat es privado entre tú y el equipo oficial de PrizGames.</p>
-                  </div>
-                </div>
-                <div class="pib">
-                  <div class="pib-icon">🎁</div>
-                  <div>
-                    <strong>Premios y canjes</strong>
-                    <p>Si ganaste un premio o tienes un problema con un canje, escríbenos por aquí.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -1044,6 +1011,44 @@
       </footer>
     </div>
   </div>
+  <div id="supportInfoModal" class="modal hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="supportInfoModalTitle">
+    <div class="modal-backdrop" id="supportInfoModalBackdrop"></div>
+    <div class="modal-panel glass modal-panel-sm">
+      <div class="modal-header">
+        <div>
+          <p class="panel-eyebrow">INFORMACIÓN</p>
+          <h3 class="modal-title" id="supportInfoModalTitle">¿Cómo funciona?</h3>
+        </div>
+        <button class="icon-btn modal-close" id="supportInfoModalClose" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="profile-info-blocks">
+          <div class="pib">
+            <div class="pib-icon">🕒</div>
+            <div>
+              <strong>Tiempo de respuesta</strong>
+              <p>Recibirás respuesta en un plazo de <strong>24 horas o menos</strong>.</p>
+            </div>
+          </div>
+          <div class="pib">
+            <div class="pib-icon">🔒</div>
+            <div>
+              <strong>Chat privado</strong>
+              <p>Este chat es privado entre tú y el equipo oficial de PrizGames.</p>
+            </div>
+          </div>
+          <div class="pib">
+            <div class="pib-icon">🎁</div>
+            <div>
+              <strong>Premios y canjes</strong>
+              <p>Si ganaste un premio o tienes un problema con un canje, escríbenos por aquí.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ========== REDEEM MODAL ========== -->
   <div id="redeemModal" class="modal hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="redeemModalTitle">
     <div class="modal-backdrop" id="redeemModalBackdrop"></div>
