@@ -12,10 +12,29 @@ const STORAGE_KEYS = {
   theme: 'pg_theme',
   token: 'pg_token',
   user: 'pg_user',
+  deviceId: 'pg_device_id',
   hourlyNext: 'pg_hourly_next', // timestamp ms
   dailyClaimDate: 'pg_daily_claim_date',
   streakClaimDate: 'pg_streak_claim_date'
 };
+
+function getOrCreateDeviceId() {
+  let deviceId = localStorage.getItem(STORAGE_KEYS.deviceId);
+  const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (pattern.test(deviceId || '')) return deviceId;
+  if (!window.crypto || !window.crypto.getRandomValues) {
+    throw new Error('Este navegador no permite crear el identificador de registro.');
+  }
+
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+  deviceId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  localStorage.setItem(STORAGE_KEYS.deviceId, deviceId);
+  return deviceId;
+}
 
 /* ====== ESTADO ====== */
 const state = {
@@ -349,7 +368,7 @@ function buildReferralLink(code) {
 async function refreshMe(silent = false) {
   if (!state.token) return;
   try {
-    const res = await api('me', {});
+    const res = await api('me', { deviceId: getOrCreateDeviceId() });
     if (res.ok && res.user) {
       updateStoredUser(res.user);
       renderUser();
@@ -405,7 +424,7 @@ async function handleLogin(e) {
   const btn = $('#loginBtn');
   setBtnLoading(btn, true);
   try {
-    const res = await api('login', { identifier, email: identifier, password });
+    const res = await api('login', { identifier, email: identifier, password, deviceId: getOrCreateDeviceId() });
     if (!res.ok) { errEl.textContent = res.error || 'No se pudo iniciar sesión.'; return; }
     saveSession(res.token, res.user);
     toast('¡Bienvenido de vuelta!', 'success');
@@ -438,7 +457,7 @@ async function handleRegister(e) {
   const btn = $('#registerBtn');
   setBtnLoading(btn, true);
   try {
-    const res = await api('register', { username, email, password, referralCode, avatar });
+    const res = await api('register', { username, email, password, referralCode, avatar, deviceId: getOrCreateDeviceId() });
     if (!res.ok) { errEl.textContent = res.error || 'No se pudo crear la cuenta.'; return; }
     saveSession(res.token, res.user);
     toast(res.message || 'Cuenta creada con éxito.', 'success');
