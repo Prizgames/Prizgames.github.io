@@ -395,14 +395,14 @@ async function handleLogin(e) {
   e.preventDefault();
   const errEl = $('#loginError');
   errEl.textContent = '';
-  const email = $('#loginEmail').value.trim();
+  const identifier = $('#loginEmail').value.trim();
   const password = $('#loginPassword').value;
-  if (!email || !password) { errEl.textContent = 'Completa correo y contraseña.'; return; }
+  if (!identifier || !password) { errEl.textContent = 'Completa correo o nombre de usuario y contraseña.'; return; }
 
   const btn = $('#loginBtn');
   setBtnLoading(btn, true);
   try {
-    const res = await api('login', { email, password });
+    const res = await api('login', { identifier, email: identifier, password });
     if (!res.ok) { errEl.textContent = res.error || 'No se pudo iniciar sesión.'; return; }
     saveSession(res.token, res.user);
     toast('¡Bienvenido de vuelta!', 'success');
@@ -427,7 +427,10 @@ async function handleRegister(e) {
 
   if (username.length < 3) { errEl.textContent = 'El nombre de usuario debe tener al menos 3 caracteres.'; return; }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { errEl.textContent = 'Ingresa un correo válido.'; return; }
-  if (password.length < 6) { errEl.textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+  if (password.length < 6 || !/^[A-Za-zÀ-ÖØ-öø-ÿ]/.test(password)) {
+    errEl.textContent = 'La contraseña debe tener al menos 6 caracteres y comenzar con una letra.';
+    return;
+  }
 
   const btn = $('#registerBtn');
   setBtnLoading(btn, true);
@@ -653,11 +656,21 @@ function onAdsManagerLoaded(adsManagerLoadedEvent) {
 function onAdError(adErrorEvent) {
   const msg = $('#adCooldownMsg');
   let errMsg = 'No se pudo cargar el anuncio. Intenta de nuevo.';
-  try { if (adErrorEvent && adErrorEvent.getError) errMsg = adErrorEvent.getError().getMessage() || errMsg; } catch(e){}
-  console.warn('Ad error:', errMsg, adErrorEvent);
-  const detail = errMsg ? (' (' + errMsg + ')') : '';
-  if (msg) msg.textContent = 'No se pudo cargar el anuncio.' + detail;
-  toast('No se pudo cargar el anuncio. ' + (errMsg || 'Intenta de nuevo.'), 'error');
+  let errorCode = '';
+  try {
+    if (adErrorEvent && adErrorEvent.getError) {
+      const error = adErrorEvent.getError();
+      errMsg = error.getMessage() || errMsg;
+      if (error.getErrorCode) errorCode = String(error.getErrorCode());
+    }
+  } catch(e){}
+  console.warn('IMA ad error:', { code: errorCode, message: errMsg, event: adErrorEvent });
+  const providerHint = /requesting ads from the server/i.test(errMsg)
+    ? ' Verifica que VAST_TAG_URL en public/config.js sea una etiqueta VAST válida y activa del proveedor.'
+    : '';
+  const detail = errorCode ? ` (código ${errorCode}: ${errMsg})` : ` (${errMsg})`;
+  if (msg) msg.textContent = 'No se pudo cargar el anuncio.' + detail + providerHint;
+  toast('No se pudo cargar el anuncio. ' + (errorCode ? `Código ${errorCode}. ` : '') + errMsg + providerHint, 'error');
   state.adRunning = false;
   destroyIma();
   resetAdUI();
@@ -713,7 +726,10 @@ async function claimAdReward() {
 /* ====== BONUS HORARIO (BANNER AD) ====== */
 const BANNER_WAIT_SECONDS = 5;
 let bannerScriptLoaded = false;
-let bannerFlowState = { clickedAt: 0, waiting: false, canClaim: false };
+let bannerScriptPromise = null;
+let bannerCountdownInterval = null;
+let bannerFlowState = { active: false, rewarding: false };
+let bannerRetryMode = 'claim';
 
 function getHourlyNext() {
   const v = localStorage.getItem(STORAGE_KEYS.hourlyNext);
@@ -739,7 +755,7 @@ function syncHourlyUI() {
   const next = getHourlyNext();
   const now = Date.now();
   const remaining = next - now;
-  const totalMs = 5 * 60 * 1000;
+  const totalMs = 60 * 60 * 1000;
 
   if (remaining > 0) {
     timerEl.textContent = formatCountdown(remaining);
@@ -753,14 +769,9 @@ function syncHourlyUI() {
     timerEl.textContent = 'Disponible ahora';
     timerEl.classList.add('ready');
     btn.disabled = false;
-    // if we are in the middle of banner flow, keep appropriate label
-    if (bannerFlowState.canClaim) {
-      btn.querySelector('.btn-text').textContent = 'Reclamar bonus';
-      if (msg) msg.textContent = 'Banner confirmado. Reclama tu bonus.';
-    } else if (bannerFlowState.waiting) {
-      btn.querySelector('.btn-text').textContent = 'Esperando...';
+    if (bannerFlowState.active) {
+      btn.querySelector('.btn-text').textContent = 'Verificando anuncio...';
       btn.disabled = true;
-      if (msg) msg.textContent = 'Espera 5 segundos y vuelve a esta pestaña.';
     } else {
       btn.querySelector('.btn-text').textContent = 'Ver anuncio';
       if (msg && !msg.textContent.includes('Error') && !msg.textContent.includes('No se pudo')) msg.textContent = '';
@@ -770,152 +781,205 @@ function syncHourlyUI() {
 }
 function startHourlyTicker() {
   if (state.hourlyInterval) clearInterval(state.hourlyInterval);
-  state.hourlyInterval = setInterval(() => { syncHourlyUI(); checkBannerReturn(); }, 1000);
+  state.hourlyInterval = setInterval(syncHourlyUI, 1000);
   syncHourlyUI();
 }
 
 function loadBannerScript() {
-  if (bannerScriptLoaded) return;
+  if (bannerScriptLoaded) return Promise.resolve(true);
+  if (bannerScriptPromise) return bannerScriptPromise;
   const src = (window.PRIZGAMES_CONFIG && window.PRIZGAMES_CONFIG.BANNER_AD_SRC) || '';
-  if (!src) return;
+  if (!src) return Promise.resolve(false);
   const container = $('#bannerAdContainer');
-  if (!container) return;
+  if (!container) return Promise.resolve(false);
   container.innerHTML = '';
   const s = document.createElement('script');
   s.async = true;
   s.dataset.cfasync = 'false';
   s.referrerPolicy = 'no-referrer-when-downgrade';
   s.src = src.startsWith('//') ? (window.location.protocol + src) : src;
-  // The ad network script expects to be inserted in document flow; append to container
-  container.appendChild(s);
-  bannerScriptLoaded = true;
+  bannerScriptPromise = new Promise(resolve => {
+    let settled = false;
+    const finish = loaded => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(loadTimeout);
+      resolve(loaded);
+    };
+    const loadTimeout = window.setTimeout(() => {
+      bannerScriptPromise = null;
+      s.remove();
+      finish(false);
+    }, 10000);
+    s.onload = () => {
+      if (settled) return;
+      bannerScriptLoaded = true;
+      finish(true);
+    };
+    s.onerror = () => {
+      if (settled) return;
+      bannerScriptPromise = null;
+      s.remove();
+      finish(false);
+    };
+    container.appendChild(s);
+  });
+  return bannerScriptPromise;
 }
 
-function resetBannerUI() {
-  const idle = $('#bannerIdle');
-  const running = $('#bannerRunning');
-  if (idle) idle.classList.remove('hidden');
-  if (running) running.classList.add('hidden');
-  bannerFlowState = { clickedAt: 0, waiting: false, canClaim: false };
-  const btn = $('#claimHourlyBtn');
-  if (btn) { btn.disabled = false; btn.querySelector('.btn-text').textContent = 'Ver anuncio'; }
-  syncHourlyUI();
-}
-
-function startBannerFlow() {
+async function startBannerFlow() {
   if (adBlockDetected) { toast('Desactiva el bloqueador de anuncios para continuar.', 'error'); showAdblockOverlay(true); return; }
   if (getHourlyNext() > Date.now()) { syncHourlyUI(); return; }
+  if (bannerFlowState.active) return;
+
   const msg = $('#hourlyCooldownMsg');
   if (msg) msg.textContent = '';
-  const idle = $('#bannerIdle');
-  const running = $('#bannerRunning');
-  if (idle) idle.classList.add('hidden');
-  if (running) running.classList.remove('hidden');
-  loadBannerScript();
-  bannerFlowState = { clickedAt: 0, waiting: false, canClaim: false, armed: true };
-  const label = $('#bannerStatusLabel');
-  if (label) label.textContent = 'Toca el banner y espera 5 segundos...';
+  bannerFlowState = { active: true, rewarding: false };
+  bannerRetryMode = 'claim';
+  openBannerVerification();
   const btn = $('#claimHourlyBtn');
-  if (btn) { btn.disabled = true; btn.querySelector('.btn-text').textContent = 'Toca el banner'; }
-  if (msg) msg.textContent = 'Toca el banner, espera 5 segundos y vuelve para reclamar.';
-}
-
-function onBannerClicked() {
-  if (getHourlyNext() > Date.now()) return;
-  if (bannerFlowState.canClaim) return;
-  if (!bannerFlowState.armed && !bannerFlowState.waiting) return;
-  // mark click time (first time only)
-  if (!bannerFlowState.clickedAt) bannerFlowState.clickedAt = Date.now();
-  bannerFlowState.waiting = true;
-  bannerFlowState.canClaim = false;
-  const label = $('#bannerStatusLabel');
-  if (label) label.textContent = 'Banner abierto. Espera 5 segundos y vuelve...';
-  const hint = $('#bannerHint');
-  if (hint) hint.textContent = 'Esperando 5 segundos... luego vuelve a esta pestaña.';
-  const btn = $('#claimHourlyBtn');
-  if (btn) { btn.disabled = true; btn.querySelector('.btn-text').textContent = 'Espera 5s...'; }
-  setTimeout(() => { checkBannerReturn(); }, 5200);
-}
-
-// Detect when user leaves/returns (ad click usually opens new tab or focuses ad)
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') {
-    // if banner flow is armed, count as click
-    if (bannerFlowState.armed && !bannerFlowState.clickedAt && getHourlyNext() <= Date.now()) {
-      onBannerClicked();
-    }
-  } else {
-    checkBannerReturn();
-  }
-});
-window.addEventListener('blur', () => {
-  if (bannerFlowState.armed && !bannerFlowState.clickedAt && getHourlyNext() <= Date.now()) {
-    onBannerClicked();
-  }
-});
-
-function checkBannerReturn() {
-  if (!bannerFlowState.waiting || bannerFlowState.canClaim) return;
-  const elapsed = Date.now() - (bannerFlowState.clickedAt || 0);
-  if (elapsed >= BANNER_WAIT_SECONDS * 1000) {
-    // User must have come back (tab visible) or enough time passed
-    if (document.visibilityState === 'visible') {
-      bannerFlowState.waiting = false;
-      bannerFlowState.canClaim = true;
-      const label = $('#bannerStatusLabel');
-      if (label) label.textContent = 'Listo! Ya puedes reclamar tu bonus.';
-      const hint = $('#bannerHint');
-      if (hint) hint.textContent = 'Pulsa "Reclamar bonus" para acreditar.';
-      const btn = $('#claimHourlyBtn');
-      if (btn) { btn.disabled = false; btn.querySelector('.btn-text').textContent = 'Reclamar bonus'; }
-      const msg = $('#hourlyCooldownMsg');
-      if (msg) msg.textContent = 'Banner confirmado. Reclama tu bonus.';
-    }
-  } else {
-    const left = Math.ceil((BANNER_WAIT_SECONDS * 1000 - elapsed) / 1000);
-    const label = $('#bannerStatusLabel');
-    if (label) label.textContent = `Espera ${left}s y vuelve...`;
-    const btn = $('#claimHourlyBtn');
-    if (btn) { btn.disabled = true; btn.querySelector('.btn-text').textContent = `Espera ${left}s...`; }
-  }
-}
-
-async function handleClaimHourly() {
-  // If banner not started / not confirmed yet, start or guide flow
-  if (getHourlyNext() <= Date.now() && !bannerFlowState.canClaim) {
-    if (!bannerFlowState.waiting && !bannerFlowState.clickedAt) {
-      startBannerFlow();
-      return;
-    }
-    // waiting for return
-    checkBannerReturn();
-    if (!bannerFlowState.canClaim) {
-      toast('Toca el banner, espera 5 segundos y vuelve para reclamar.', 'info');
-      return;
-    }
-  }
-
-  const btn = $('#claimHourlyBtn');
-  const msg = $('#hourlyCooldownMsg');
+  if (btn) { btn.disabled = true; btn.querySelector('.btn-text').textContent = 'Verificando anuncio...'; }
   if (msg) msg.textContent = '';
-  setBtnLoading(btn, true);
+
+  $('#bannerVerifyStatus').textContent = 'Cargando anuncio...';
+  const bannerLoadPromise = loadBannerScript();
+  startBannerCountdown(bannerLoadPromise);
+  const loaded = await bannerLoadPromise;
+  if (!bannerFlowState.active || loaded) return;
+  showBannerLoadError();
+}
+
+function showBannerLoadError(message) {
+  if (!bannerFlowState.active || bannerRetryMode === 'ad') return;
+  stopBannerCountdown();
+  $('#bannerVerifyCountdown').textContent = '!';
+  $('#bannerVerifyStatus').textContent = 'No se pudo cargar el anuncio.';
+  $('#bannerVerifyError').textContent = message || 'Revisa tu conexión y que BANNER_AD_SRC en public/config.js sea una URL válida.';
+  $('#bannerVerifyRetryBtn').textContent = 'Reintentar anuncio';
+  $('#bannerVerifyRetryBtn').classList.remove('hidden');
+  bannerRetryMode = 'ad';
+}
+
+function hasRenderedBanner() {
+  const container = $('#bannerAdContainer');
+  if (!container) return false;
+  return Array.from(container.querySelectorAll('iframe, img, a, video, object, embed')).some(element => {
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }) || Array.from(container.children).some(element => {
+    if (element.tagName === 'SCRIPT') return false;
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  });
+}
+
+function prepareBannerLoadRetry() {
+  bannerScriptPromise = null;
+  bannerScriptLoaded = false;
+  bannerRetryMode = 'claim';
+  $('#bannerVerifyError').textContent = '';
+  $('#bannerVerifyRetryBtn').classList.add('hidden');
+  $('#bannerVerifyStatus').textContent = 'Cargando anuncio...';
+  const bannerLoadPromise = loadBannerScript();
+  startBannerCountdown(bannerLoadPromise);
+  bannerLoadPromise.then(loaded => {
+    if (!loaded) showBannerLoadError();
+  });
+}
+
+function openBannerVerification() {
+  const overlay = $('#bannerVerifyOverlay');
+  if (!overlay) return;
+  overlay.classList.remove('hidden');
+  overlay.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+  $('#bannerVerifyCountdown').textContent = String(BANNER_WAIT_SECONDS);
+  $('#bannerVerifyStatus').textContent = `Verificando en ${BANNER_WAIT_SECONDS} segundos...`;
+  $('#bannerVerifyError').textContent = '';
+  $('#bannerVerifyRetryBtn').classList.add('hidden');
+}
+
+function closeBannerVerification() {
+  const overlay = $('#bannerVerifyOverlay');
+  if (overlay) {
+    overlay.classList.add('hidden');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  if (!$('.modal:not(.hidden)')) document.body.style.overflow = '';
+}
+
+function stopBannerCountdown() {
+  if (bannerCountdownInterval) {
+    clearInterval(bannerCountdownInterval);
+    bannerCountdownInterval = null;
+  }
+}
+
+function startBannerCountdown(bannerLoadPromise) {
+  stopBannerCountdown();
+  const deadline = Date.now() + BANNER_WAIT_SECONDS * 1000;
+  let loadResolved = false;
+  let adLoaded = false;
+  bannerLoadPromise.then(loaded => {
+    loadResolved = true;
+    adLoaded = loaded;
+    if (!loaded) showBannerLoadError();
+  });
+  const tick = () => {
+    const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    $('#bannerVerifyCountdown').textContent = String(remaining);
+    if (remaining > 0) {
+      $('#bannerVerifyStatus').textContent = `Verificando: ${remaining} ${remaining === 1 ? 'segundo' : 'segundos'}...`;
+    } else {
+      $('#bannerVerifyStatus').textContent = loadResolved
+        ? (adLoaded ? 'Verificación completa. Acreditando recompensa...' : 'No se pudo cargar el anuncio.')
+        : 'Verificación completa. Finalizando carga del anuncio...';
+      if (loadResolved) {
+        stopBannerCountdown();
+        if (!adLoaded) {
+          showBannerLoadError();
+        } else if (hasRenderedBanner()) {
+          awardHourlyBonus();
+        } else {
+          showBannerLoadError('El proveedor no devolvió un banner. Inténtalo más tarde o revisa tu configuración publicitaria.');
+        }
+      }
+    }
+  };
+  tick();
+  bannerCountdownInterval = window.setInterval(tick, 200);
+}
+
+async function awardHourlyBonus() {
+  if (bannerFlowState.rewarding) return;
+  bannerFlowState.rewarding = true;
+  const retryBtn = $('#bannerVerifyRetryBtn');
+  retryBtn.disabled = true;
   try {
     const res = await api('claimHourly', {});
     if (!res.ok) {
-      if (msg) msg.textContent = res.error || 'No se pudo reclamar.';
-      toast(res.error || 'No se pudo reclamar.', 'error');
       if (res.cooldownRemainingMs) {
         setHourlyNext(Date.now() + Number(res.cooldownRemainingMs));
-        resetBannerUI();
+        closeBannerVerification();
+        bannerFlowState = { active: false, rewarding: false };
         syncHourlyUI();
+      } else {
+        $('#bannerVerifyError').textContent = res.error || 'No se pudo acreditar el bonus.';
+        $('#bannerVerifyStatus').textContent = 'No se pudo completar la verificación.';
+        $('#bannerVerifyRetryBtn').textContent = 'Reintentar acreditación';
+        retryBtn.classList.remove('hidden');
+        retryBtn.disabled = false;
+        bannerRetryMode = 'claim';
+        bannerFlowState.rewarding = false;
       }
       return;
     }
+
     toast(res.message || `+${res.credited} créditos`, 'success');
-    const nextMs = Number(res.nextClaimMs || (5 * 60 * 1000));
-    setHourlyNext(Date.now() + nextMs);
+    setHourlyNext(Date.now() + Number(res.nextClaimMs || 60 * 60 * 1000));
     markBannerBonusWatchedToday();
-    resetBannerUI();
+    closeBannerVerification();
+    bannerFlowState = { active: false, rewarding: false };
     syncHourlyUI();
     if (res.newBalance !== undefined) {
       updateStoredUser({ ...state.user, credits: res.newBalance });
@@ -926,11 +990,36 @@ async function handleClaimHourly() {
     refreshMyHistory();
     syncActivityMissionUI();
   } catch (err) {
-    if (msg) msg.textContent = err.message || 'Error de conexión.';
-    toast(err.message || 'Error de conexión.', 'error');
-  } finally {
-    setBtnLoading(btn, false);
+    $('#bannerVerifyError').textContent = err.message || 'Error de conexión.';
+    $('#bannerVerifyStatus').textContent = 'No se pudo completar la verificación.';
+    $('#bannerVerifyRetryBtn').textContent = 'Reintentar acreditación';
+    retryBtn.classList.remove('hidden');
+    retryBtn.disabled = false;
+    bannerRetryMode = 'claim';
+    bannerFlowState.rewarding = false;
   }
+}
+
+async function handleClaimHourly() {
+  if (bannerFlowState.active) return;
+  startBannerFlow();
+}
+
+function cancelBannerVerification() {
+  if (bannerFlowState.rewarding) return;
+  stopBannerCountdown();
+  bannerFlowState = { active: false, rewarding: false };
+  closeBannerVerification();
+  syncHourlyUI();
+}
+
+async function handleBannerRewardRetry() {
+  if (bannerRetryMode === 'ad') {
+    prepareBannerLoadRetry();
+    return;
+  }
+  if (bannerFlowState.rewarding) return;
+  await awardHourlyBonus();
 }
 
 /* ====== MISIONES (SEMANAL + ACTIVIDAD DIARIA) ====== */
@@ -1873,6 +1962,8 @@ function wireEvents() {
   // Earn
   $('#watchAdBtn').addEventListener('click', startAdFlow);
   $('#claimHourlyBtn').addEventListener('click', handleClaimHourly);
+  $('#bannerVerifyCancel').addEventListener('click', cancelBannerVerification);
+  $('#bannerVerifyRetryBtn').addEventListener('click', handleBannerRewardRetry);
   $('#claimDailyBtn').addEventListener('click', () => handleClaimDailyMission('daily_checkin', 'claimDailyBtn', 'dailyCooldownMsg', STORAGE_KEYS.dailyClaimDate, syncDailyMissionUI, false));
   $('#claimStreakBtn').addEventListener('click', () => handleClaimDailyMission('daily_activity', 'claimStreakBtn', 'streakCooldownMsg', STORAGE_KEYS.streakClaimDate, syncActivityMissionUI, false));
 
@@ -1898,6 +1989,7 @@ function wireEvents() {
       closeRedeemModal();
       closeSupportInfoMenu();
       if (!$('#supportInfoModal').classList.contains('hidden')) closeSupportInfoModal();
+      if (!$('#bannerVerifyOverlay').classList.contains('hidden')) cancelBannerVerification();
     }
   });
 
@@ -1988,12 +2080,6 @@ function bootstrap() {
 
   // Try restore session
   restoreSession();
-
-  // Banner: detect click via focus/blur/visibility (ad scripts often use iframes)
-  const bannerSlot = $('#bannerSlot');
-  if (bannerSlot) {
-    bannerSlot.addEventListener('click', () => { if (bannerFlowState.armed) onBannerClicked(); });
-  }
 }
 
 document.addEventListener('DOMContentLoaded', bootstrap);

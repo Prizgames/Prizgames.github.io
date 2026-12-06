@@ -109,17 +109,17 @@
         <!-- LOGIN FORM -->
         <form id="loginForm" class="auth-form" autocomplete="on" novalidate>
           <div class="form-group">
-            <label class="label" for="loginEmail">Correo electrónico</label>
+            <label class="label" for="loginEmail">Correo electrónico o nombre de usuario</label>
             <div class="input-wrap">
               <span class="input-icon">✉</span>
-              <input class="input" type="email" id="loginEmail" name="email" placeholder="tu@correo.com" required autocomplete="email" />
+              <input class="input" type="text" id="loginEmail" name="identifier" placeholder="tu@correo.com o Juan" required autocomplete="username" autocapitalize="off" spellcheck="false" />
             </div>
           </div>
           <div class="form-group">
             <label class="label" for="loginPassword">Contraseña</label>
             <div class="input-wrap">
               <span class="input-icon">🔒</span>
-              <input class="input" type="password" id="loginPassword" name="password" placeholder="Tu contraseña" required autocomplete="current-password" />
+              <input class="input" type="password" id="loginPassword" name="password" placeholder="Tu contraseña" required autocomplete="current-password" autocapitalize="off" spellcheck="false" />
               <button type="button" class="toggle-pass" data-toggle-pass="loginPassword" aria-label="Mostrar contraseña">👁</button>
             </div>
           </div>
@@ -151,9 +151,10 @@
             <label class="label" for="regPassword">Contraseña</label>
             <div class="input-wrap">
               <span class="input-icon">🔒</span>
-              <input class="input" type="password" id="regPassword" name="password" placeholder="Mínimo 6 caracteres" required minlength="6" autocomplete="new-password" />
+              <input class="input" type="password" id="regPassword" name="password" placeholder="Empieza con una letra · mínimo 6" required minlength="6" autocomplete="new-password" autocapitalize="off" spellcheck="false" />
               <button type="button" class="toggle-pass" data-toggle-pass="regPassword" aria-label="Mostrar contraseña">👁</button>
             </div>
+            <p class="field-hint">Debe comenzar con una letra y tener al menos 6 caracteres. La contraseña se guarda exactamente como la escribes, incluidos ceros al final.</p>
           </div>
           <div class="form-group">
             <label class="label" for="regReferral">Código de referido <span class="muted">(opcional, +50 créditos)</span></label>
@@ -193,7 +194,7 @@
     </main>
 
     <footer class="auth-footer">
-      <p>© 2026 PrizGames. Plataforma de recompensas. No afiliada a Roblox Corporation.</p>
+      <p>© 2026 PrizGames. Plataforma de recompensas.</p>
     </footer>
   </div>
   <!-- ==================== APP SCREEN ==================== -->
@@ -490,7 +491,7 @@
                 <span class="earn-badge cyan">Cada hora</span>
               </div>
               <h4 class="earn-card-title">Bonus horario</h4>
-              <p class="earn-card-desc">Mira un anuncio banner, tócalo y espera 5 segundos. Luego vuelve para reclamar. Puedes intentarlo cada hora.</p>
+              <p class="earn-card-desc">Abre el anuncio y mantenlo visible durante 5 segundos para recibir tu bonus horario.</p>
               <div class="earn-reward">
                 <span class="earn-reward-amount">+<span id="earnRewardHourly">5</span></span>
                 <span class="earn-reward-label">créditos</span>
@@ -500,15 +501,7 @@
                   <div class="ad-sim-idle" id="bannerIdle">
                     <div class="ad-play-icon"></div>
                     <p>Anuncio banner</p>
-                    <small>Presiona "Ver anuncio" y toca el banner</small>
-                  </div>
-                  <div class="ad-sim-running hidden" id="bannerRunning">
-                    <p class="ad-running-label" id="bannerStatusLabel">Toca el banner y espera 5 segundos...</p>
-                    <div class="banner-slot" id="bannerSlot">
-                      <div id="bannerAdContainer" class="banner-ad-container"></div>
-                      
-                    </div>
-                    <p class="ad-running-hint" id="bannerHint">Después de tocarlo, espera 5s y vuelve aquí para reclamar.</p>
+                    <small>Pulsa "Ver anuncio" para abrir la verificación</small>
                   </div>
                 </div>
               </div>
@@ -1007,10 +1000,27 @@
       </main>
 
       <footer class="app-footer">
-        <p>© 2026 PrizGames. No afiliado a Roblox Corporation. Los canjes están sujetos a verificación.</p>
+        <p>© 2026 PrizGames. Los canjes están sujetos a verificación.</p>
       </footer>
     </div>
   </div>
+
+  <div id="bannerVerifyOverlay" class="banner-verify-overlay hidden" aria-hidden="true">
+    <section class="banner-verify-dialog" role="dialog" aria-modal="true" aria-labelledby="bannerVerifyTitle">
+      <button class="icon-btn banner-verify-close" id="bannerVerifyCancel" type="button" aria-label="Cancelar verificación">✕</button>
+      <p class="eyebrow"><span class="eyebrow-line"></span>BONUS HORARIO</p>
+      <h2 id="bannerVerifyTitle">Verifica el anuncio</h2>
+      <p class="banner-verify-copy">Mantén esta pantalla abierta. Tu recompensa se acreditará automáticamente al terminar la cuenta regresiva.</p>
+      <div class="banner-slot" id="bannerSlot">
+        <div id="bannerAdContainer" class="banner-ad-container"></div>
+      </div>
+      <div class="banner-verify-count" id="bannerVerifyCountdown" aria-live="polite">5</div>
+      <p class="banner-verify-status" id="bannerVerifyStatus">Verificando en 5 segundos...</p>
+      <p class="earn-cooldown" id="bannerVerifyError" role="alert"></p>
+      <button class="btn btn-primary hidden" id="bannerVerifyRetryBtn" type="button">Reintentar acreditación</button>
+    </section>
+  </div>
+
   <div id="supportInfoModal" class="modal hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="supportInfoModalTitle">
     <div class="modal-backdrop" id="supportInfoModalBackdrop"></div>
     <div class="modal-panel glass modal-panel-sm">
