@@ -654,6 +654,7 @@ function onAdsManagerLoaded(adsManagerLoadedEvent) {
 }
 
 function onAdError(adErrorEvent) {
+  if (!state.adRunning) return;
   const msg = $('#adCooldownMsg');
   let errMsg = 'No se pudo cargar el anuncio. Intenta de nuevo.';
   let errorCode = '';
