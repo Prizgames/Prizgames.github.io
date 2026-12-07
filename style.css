@@ -840,24 +840,6 @@ html[data-theme="light"] .stat-orb { background: radial-gradient(circle at 35% 3
 .stat-orb-value { font-family: var(--font-display); font-size: 2rem; font-weight: 900; color: var(--accent); line-height: 1; text-shadow: 0 0 20px rgba(0,240,255,0.35); }
 .stat-orb-unit { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
 
-/* Founder banner */
-.founder-banner {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-  padding: 16px 20px;
-  border-radius: 16px;
-  background: linear-gradient(90deg, rgba(247,201,106,0.12), rgba(247,201,106,0.03));
-  border: 1px solid rgba(247,201,106,0.35);
-  margin-bottom: 22px;
-  box-shadow: 0 0 24px rgba(247,201,106,0.08);
-}
-.founder-icon { font-size: 28px; line-height: 1; flex-shrink: 0; }
-.founder-copy strong { display: block; color: #f7d98a; margin-bottom: 4px; font-size: 0.96rem; }
-.founder-copy p { color: #d8cda8; font-size: 0.84rem; line-height: 1.6; }
-html[data-theme="light"] .founder-copy strong { color: #a06800; }
-html[data-theme="light"] .founder-copy p { color: #6a5a2a; }
-
 /* Stats grid */
 .stats-grid {
   display: grid;
@@ -1036,7 +1018,6 @@ html[data-theme="light"] .table td { color: #2e435a; }
 }
 .badge-pending { color: #ffd27a; background: rgba(255, 204, 102, 0.1); border-color: rgba(255,204,102,0.25); }
 .badge-done { color: #6de7b3; background: rgba(57,226,157,0.1); border-color: rgba(57,226,157,0.25); }
-.badge-founder { color: #f7d98a; background: rgba(247,201,106,0.1); border-color: rgba(247,201,106,0.25); margin-left: 6px; font-size: 0.62rem; }
 
 /* ========== EARN CARDS ========== */
 .earn-grid {
@@ -1304,7 +1285,6 @@ html[data-theme="light"] .notice-bar { color: #2f5575; background: rgba(0, 120, 
 .rankings-grid .t-user { width: 100%; gap: 6px; }
 .rankings-grid .rank-username { flex: 1 1 auto; min-width: 0; text-overflow: clip; }
 .rankings-grid .rank-value { display: block; overflow: hidden; white-space: nowrap; }
-.rankings-grid .rank-founder-badge { flex: 0 1 auto; max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
 
 /* ========== REFERRALS ========== */
 .referral-hero {
@@ -1610,7 +1590,6 @@ html[data-theme="light"] .contact-method-card { background: #f8fbfe; }
   .rankings-grid .table td:last-child { width: 84px; }
   .rankings-grid .t-user { gap: 5px; }
   .rankings-grid .t-avatar { width: 24px; height: 24px; }
-  .rankings-grid .rank-founder-badge { max-width: 58px; font-size: 0.55rem; padding: 3px 4px; }
   .modal-panel { padding: 18px; }
   .modal-actions { flex-direction: column-reverse; }
   .modal-actions .btn { width: 100%; }

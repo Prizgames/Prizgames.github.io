@@ -13,11 +13,29 @@ const STORAGE_KEYS = {
   token: 'pg_token',
   user: 'pg_user',
   deviceId: 'pg_device_id',
-  rankingsCache: 'pg_rankings_cache_v1',
   hourlyNext: 'pg_hourly_next', // timestamp ms
   dailyClaimDate: 'pg_daily_claim_date',
   streakClaimDate: 'pg_streak_claim_date'
 };
+const API_CACHE_PREFIX = `pg_api_cache_v1:${encodeURIComponent(API_URL)}:`;
+const API_CACHE_TTL_MS = {
+  getPublicConfig: 5 * 60 * 1000,
+  getRankings: 5 * 60 * 1000,
+  getRecentRedeems: 2 * 60 * 1000,
+  getMyHistory: 60 * 1000,
+  getMyRedeems: 60 * 1000,
+  getSupportMessages: 5 * 1000
+};
+const API_CACHE_INVALIDATIONS = {
+  register: ['getRankings'],
+  claimAd: ['getMyHistory', 'getRankings'],
+  claimHourly: ['getMyHistory', 'getRankings'],
+  claimDailyMission: ['getMyHistory', 'getRankings'],
+  createRedeem: ['getMyHistory', 'getMyRedeems', 'getRecentRedeems', 'getRankings'],
+  sendGift: ['getMyHistory', 'getRankings'],
+  sendSupportMessage: ['getSupportMessages']
+};
+const USER_SCOPED_CACHE_ACTIONS = new Set(['getMyHistory', 'getMyRedeems', 'getSupportMessages']);
 
 function getOrCreateDeviceId() {
   let deviceId = localStorage.getItem(STORAGE_KEYS.deviceId);
@@ -128,21 +146,98 @@ function isApiConfigured() {
   return API_URL && !API_URL.includes('PEGA_AQUI_TU_URL');
 }
 
-async function api(action, payload = {}) {
+function getApiCacheKey(action) {
+  if (!Object.prototype.hasOwnProperty.call(API_CACHE_TTL_MS, action)) return null;
+  const isUserScoped = USER_SCOPED_CACHE_ACTIONS.has(action);
+  const userId = isUserScoped ? String(state.user && state.user.id || '') : '';
+  if (isUserScoped && !userId) return null;
+  const scope = isUserScoped ? `user:${encodeURIComponent(userId)}` : 'public';
+  return `${API_CACHE_PREFIX}${scope}:${action}`;
+}
+
+function readApiCache(key) {
+  try {
+    const entry = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!entry || !entry.data || entry.data.ok !== true || !Number.isFinite(Number(entry.savedAt))) return null;
+    return entry;
+  } catch (err) {
+    console.warn('No se pudo leer la caché local.', err);
+    return null;
+  }
+}
+
+function writeApiCache(key, data) {
+  try {
+    localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data }));
+  } catch (err) {
+    console.warn('No se pudo guardar la caché local.', err);
+  }
+}
+
+function invalidateApiCache(actions) {
+  actions.forEach(action => {
+    const key = getApiCacheKey(action);
+    if (!key) return;
+    try {
+      localStorage.removeItem(key);
+    } catch (err) {
+      console.warn('No se pudo invalidar la caché local.', err);
+    }
+  });
+}
+
+function clearUserApiCache(userId) {
+  if (!userId) return;
+  const prefix = `${API_CACHE_PREFIX}user:${encodeURIComponent(String(userId))}:`;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && key.indexOf(prefix) === 0) localStorage.removeItem(key);
+    }
+  } catch (err) {
+    console.warn('No se pudo limpiar la caché privada al cerrar sesión.', err);
+  }
+}
+
+async function api(action, payload = {}, cacheOptions = {}) {
   if (!isApiConfigured()) {
     throw new Error('Configura la API_URL en public/app.js con la URL de tu Web App de Google Apps Script.');
   }
+  const cacheKey = getApiCacheKey(action);
+  const cacheOwnerId = USER_SCOPED_CACHE_ACTIONS.has(action)
+    ? String(state.user && state.user.id || '')
+    : '';
+  const cacheEntry = cacheKey ? readApiCache(cacheKey) : null;
+  if (cacheEntry && typeof cacheOptions.onCache === 'function') cacheOptions.onCache(cacheEntry.data);
+  if (cacheEntry && !cacheOptions.force) {
+    const age = Date.now() - Number(cacheEntry.savedAt);
+    if (age >= 0 && age < API_CACHE_TTL_MS[action]) return cacheEntry.data;
+  }
+
   const body = { action, ...payload };
   if (state.token) body.token = state.token;
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids CORS preflight issues with Apps Script
-    body: JSON.stringify(body)
-  });
-  const text = await res.text();
   let data;
-  try { data = JSON.parse(text); } catch (e) {
-    throw new Error('Respuesta inválida del servidor. Verifica tu despliegue de Apps Script.');
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids CORS preflight issues with Apps Script
+      body: JSON.stringify(body)
+    });
+    const text = await res.text();
+    try { data = JSON.parse(text); } catch (e) {
+      throw new Error('Respuesta inválida del servidor. Verifica tu despliegue de Apps Script.');
+    }
+  } catch (err) {
+    if (!cacheEntry) throw err;
+    console.warn(`No se pudo actualizar ${action}; se conserva la última copia guardada.`, err);
+    return cacheEntry.data;
+  }
+
+  const mayPersistCache = !USER_SCOPED_CACHE_ACTIONS.has(action) ||
+    (cacheOwnerId && state.user && String(state.user.id || '') === cacheOwnerId);
+  if (data && data.ok === true && cacheKey && mayPersistCache) writeApiCache(cacheKey, data);
+  if (data && data.ok === true && API_CACHE_INVALIDATIONS[action]) {
+    invalidateApiCache(API_CACHE_INVALIDATIONS[action]);
   }
   return data;
 }
@@ -162,6 +257,7 @@ function loadSession() {
   } catch (e) { return null; }
 }
 function clearSession() {
+  clearUserApiCache(state.user && state.user.id);
   state.token = null;
   state.user = null;
   localStorage.removeItem(STORAGE_KEYS.token);
@@ -459,9 +555,6 @@ function renderUser() {
   const refInput = $('#refLinkInput');
   if (refInput) refInput.value = link;
 
-  // Founder banner
-  const founderBanner = $('#founderBanner');
-  if (founderBanner) founderBanner.classList.toggle('hidden', !u.isTop2Founder);
 }
 
 function renderConfig() {
@@ -504,12 +597,15 @@ async function refreshMe(silent = false) {
 }
 
 async function loadPublicConfig() {
-  try {
-    const res = await api('getPublicConfig', {});
+  const renderCachedConfig = res => {
     if (res.ok && res.config) {
       state.config = res.config;
       renderConfig();
     }
+  };
+  try {
+    const res = await api('getPublicConfig', {}, { onCache: renderCachedConfig });
+    renderCachedConfig(res);
   } catch (e) {
     // fallback defaults
     state.config = {
@@ -1424,31 +1520,6 @@ function showAfterRedeemNotice(method) {
   openConfirmModal('Solicitud en proceso', msg, { okText: 'Entendido', cancelText: null });
 }
 /* ====== RANKINGS / TABLAS ====== */
-const RANKINGS_CACHE_TTL_MS = 5 * 60 * 1000;
-
-function readRankingsCache() {
-  try {
-    const cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.rankingsCache) || 'null');
-    if (!cached || !Array.isArray(cached.topCredits) || !Array.isArray(cached.topReferrers)) return null;
-    return cached;
-  } catch (err) {
-    console.warn('rankings cache read error', err);
-    return null;
-  }
-}
-
-function writeRankingsCache(topCredits, topReferrers) {
-  try {
-    localStorage.setItem(STORAGE_KEYS.rankingsCache, JSON.stringify({
-      topCredits,
-      topReferrers,
-      updatedAt: Date.now()
-    }));
-  } catch (err) {
-    console.warn('rankings cache write error', err);
-  }
-}
-
 function fitRankingContent() {
   $$('.rank-username').forEach(element => {
     const fullName = element.dataset.fullName || '';
@@ -1491,7 +1562,6 @@ function renderRankCredits(rows) {
     const rankClass = rank === 1 ? 'top1' : rank === 2 ? 'top2' : rank === 3 ? 'top3' : '';
     const username = String(u.username || 'Usuario');
     const credits = Number(u.credits || 0);
-    const founder = u.isTop2Founder ? '<span class="badge badge-founder rank-founder-badge">Fundador Top 2</span>' : '';
     return `
       <tr>
         <td class="t-rank ${rankClass}">#${rank}</td>
@@ -1499,7 +1569,6 @@ function renderRankCredits(rows) {
           <div class="t-user">
             <img class="t-avatar" src="${escapeHtml(u.avatar || 'ft-perfils/avatar1.svg')}" alt="Avatar">
             <span class="t-name rank-username" data-full-name="${escapeHtml(username)}" title="${escapeHtml(username)}">${escapeHtml(username)}</span>
-            ${founder}
           </div>
         </td>
         <td><strong class="rank-value" data-number="${escapeHtml(String(credits))}" data-full-value="${escapeHtml(formatNumber(credits))}" title="${escapeHtml(formatNumber(credits))}">${formatNumber(credits)}</strong></td>
@@ -1538,25 +1607,23 @@ function renderRankReferrers(rows) {
 }
 
 async function refreshRankings(forceRefresh = false) {
-  const cached = readRankingsCache();
-  if (cached) {
-    renderRankCredits(cached.topCredits);
-    renderRankReferrers(cached.topReferrers);
-    const cacheAge = Date.now() - Number(cached.updatedAt || 0);
-    if (!forceRefresh && cacheAge >= 0 && cacheAge < RANKINGS_CACHE_TTL_MS) return;
-  }
-
+  let hasCachedData = false;
+  const renderRankings = res => {
+    if (!res.ok) return;
+    hasCachedData = true;
+    renderRankCredits(res.topCredits || []);
+    renderRankReferrers(res.topReferrers || []);
+  };
   try {
-    const res = await api('getRankings', {});
+    const res = await api('getRankings', {}, {
+      force: forceRefresh,
+      onCache: renderRankings
+    });
     if (!res.ok) throw new Error(res.error || 'No se pudo cargar rankings');
-    const topCredits = res.topCredits || [];
-    const topReferrers = res.topReferrers || [];
-    renderRankCredits(topCredits);
-    renderRankReferrers(topReferrers);
-    writeRankingsCache(topCredits, topReferrers);
+    renderRankings(res);
   } catch (err) {
     console.warn('rankings error', err);
-    if (cached) return;
+    if (hasCachedData) return;
     const msg = `<tr><td colspan="3" class="table-empty">No se pudieron cargar los rankings.</td></tr>`;
     if ($('#rankCreditsTable')) $('#rankCreditsTable').innerHTML = msg;
     if ($('#rankReferrersTable')) $('#rankReferrersTable').innerHTML = msg;
@@ -1587,49 +1654,56 @@ function renderRecentRedeemsTable(rows, targetId) {
   `).join('');
 }
 
-async function refreshRecentRedeems(rankingsOnly = false) {
+function renderRecentRedeems(rows, rankingsOnly) {
+  const dashTbody = $('#dashRecentRedeems');
+  if (dashTbody && !rankingsOnly) {
+    if (!rows.length) {
+      dashTbody.innerHTML = '<tr><td colspan="5" class="table-empty">Aún no hay canjes registrados.</td></tr>';
+    } else {
+      dashTbody.innerHTML = rows.slice(0, 10).map(r => `
+        <tr>
+          <td>
+            <div class="t-user">
+              <span class="t-name">${escapeHtml(r.username || '-')}</span>
+            </div>
+          </td>
+          <td>${escapeHtml(r.paquete || '-')}</td>
+          <td>${formatNumber(r.creditos || 0)}</td>
+          <td>${statusBadge(r.estado)}</td>
+          <td>${escapeHtml(formatDate(r.fecha))}</td>
+        </tr>
+      `).join('');
+    }
+  }
+  const rankTbody = $('#rankRedeemsTable');
+  if (rankTbody) {
+    if (!rows.length) {
+      rankTbody.innerHTML = '<tr><td colspan="5" class="table-empty">Aún no hay canjes registrados.</td></tr>';
+    } else {
+      rankTbody.innerHTML = rows.slice(0, 30).map(r => `
+        <tr>
+          <td>${escapeHtml(formatDate(r.fecha))}</td>
+          <td>${escapeHtml(r.username || '-')}</td>
+          <td>${escapeHtml(r.paquete || '-')}</td>
+          <td>${formatNumber(r.creditos || 0)}</td>
+          <td>${statusBadge(r.estado)}</td>
+        </tr>
+      `).join('');
+    }
+  }
+}
+
+async function refreshRecentRedeems(rankingsOnly = false, forceRefresh = false) {
+  const renderCachedRedeems = res => {
+    if (res.ok) renderRecentRedeems(res.redeems || [], rankingsOnly);
+  };
   try {
-    const res = await api('getRecentRedeems', {});
+    const res = await api('getRecentRedeems', {}, {
+      force: forceRefresh,
+      onCache: renderCachedRedeems
+    });
     if (!res.ok) throw new Error(res.error || 'No se pudo cargar canjes');
-    const rows = res.redeems || [];
-    // Dashboard table (has 5 columns in same order let's check)
-    const dashTbody = $('#dashRecentRedeems');
-    if (dashTbody && !rankingsOnly) {
-      if (!rows.length) {
-        dashTbody.innerHTML = '<tr><td colspan="5" class="table-empty">Aún no hay canjes registrados.</td></tr>';
-      } else {
-        dashTbody.innerHTML = rows.slice(0, 10).map(r => `
-          <tr>
-            <td>
-              <div class="t-user">
-                <span class="t-name">${escapeHtml(r.username || '-')}</span>
-              </div>
-            </td>
-            <td>${escapeHtml(r.paquete || '-')}</td>
-            <td>${formatNumber(r.creditos || 0)}</td>
-            <td>${statusBadge(r.estado)}</td>
-            <td>${escapeHtml(formatDate(r.fecha))}</td>
-          </tr>
-        `).join('');
-      }
-    }
-    // Rankings table
-    const rankTbody = $('#rankRedeemsTable');
-    if (rankTbody) {
-      if (!rows.length) {
-        rankTbody.innerHTML = '<tr><td colspan="5" class="table-empty">Aún no hay canjes registrados.</td></tr>';
-      } else {
-        rankTbody.innerHTML = rows.slice(0, 30).map(r => `
-          <tr>
-            <td>${escapeHtml(formatDate(r.fecha))}</td>
-            <td>${escapeHtml(r.username || '-')}</td>
-            <td>${escapeHtml(r.paquete || '-')}</td>
-            <td>${formatNumber(r.creditos || 0)}</td>
-            <td>${statusBadge(r.estado)}</td>
-          </tr>
-        `).join('');
-      }
-    }
+    renderCachedRedeems(res);
   } catch (err) {
     console.warn('recent redeems error', err);
   }
@@ -1686,14 +1760,21 @@ function renderHistoryTable(rows) {
   }).join('');
 }
 
-async function refreshMyHistory() {
+async function refreshMyHistory(forceRefresh = false) {
   if (!state.token) return;
-  try {
-    const res = await api('getMyHistory', {});
-    if (!res.ok) throw new Error(res.error || 'Error');
+  const renderCachedHistory = res => {
+    if (!res.ok) return;
     const rows = res.history || [];
     renderHistoryList(rows);
     renderHistoryTable(rows);
+  };
+  try {
+    const res = await api('getMyHistory', {}, {
+      force: forceRefresh,
+      onCache: renderCachedHistory
+    });
+    if (!res.ok) throw new Error(res.error || 'Error');
+    renderCachedHistory(res);
   } catch (err) {
     // silent fail for history
     console.warn('history error', err);
@@ -1726,12 +1807,18 @@ function renderMyRedeemsTable(rows) {
   }).join('');
 }
 
-async function refreshMyRedeems() {
+async function refreshMyRedeems(forceRefresh = false) {
   if (!state.token) return;
+  const renderCachedRedeems = res => {
+    if (res.ok) renderMyRedeemsTable(res.redeems || []);
+  };
   try {
-    const res = await api('getMyRedeems', {});
+    const res = await api('getMyRedeems', {}, {
+      force: forceRefresh,
+      onCache: renderCachedRedeems
+    });
     if (!res.ok) throw new Error(res.error || 'Error');
-    renderMyRedeemsTable(res.redeems || []);
+    renderCachedRedeems(res);
   } catch (err) {
     console.warn('my redeems error', err);
   }
@@ -1772,10 +1859,15 @@ async function refreshSupportMessages() {
   state.supportRefreshPromise = (async () => {
     const container = $('#supportMessages');
     try {
-      const res = await api('getSupportMessages', {});
+      const renderCachedMessages = response => {
+        if (response.ok && state.currentView === 'support') {
+          renderSupportMessages(response.messages || []);
+        }
+      };
+      const res = await api('getSupportMessages', {}, { onCache: renderCachedMessages });
       if (!res.ok) throw new Error(res.error || 'No se pudieron cargar los mensajes.');
       if (!state.token || state.currentView !== 'support') return;
-      renderSupportMessages(res.messages || []);
+      renderCachedMessages(res);
     } catch (err) {
       console.warn('Error al cargar soporte.', err);
       if (container && !container.querySelector('.chat-msg')) {
@@ -2225,8 +2317,8 @@ function wireEvents() {
   $('#redeemForm').addEventListener('submit', handleRedeemSubmit);
 
   // History / refresh buttons
-  $('#refreshHistoryBtn').addEventListener('click', () => { refreshMyHistory(); toast('Historial actualizado.', 'info'); });
-  $('#refreshMyRedeemsBtn').addEventListener('click', () => { refreshMyRedeems(); toast('Solicitudes actualizadas.', 'info'); });
+  $('#refreshHistoryBtn').addEventListener('click', () => { refreshMyHistory(true); toast('Historial actualizado.', 'info'); });
+  $('#refreshMyRedeemsBtn').addEventListener('click', () => { refreshMyRedeems(true); toast('Solicitudes actualizadas.', 'info'); });
 
   // Referral copy
   $('#copyRefLinkBtn').addEventListener('click', async () => {
