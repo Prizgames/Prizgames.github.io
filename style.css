@@ -1170,6 +1170,33 @@ html[data-theme="light"] .cooldown-bar { background: #dbe7f3; }
 .shop-balance-label { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
 .shop-balance-value { font-family: var(--font-display); font-weight: 800; color: var(--accent); font-size: 1rem; }
 
+.shop-category-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text);
+  text-align: left;
+  transition: all var(--transition);
+}
+.shop-category-toggle:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+.shop-category-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.shop-category-name { display: flex; align-items: center; gap: 12px; font-size: 1rem; font-weight: 800; }
+.shop-category-name > span { font-size: 1.25rem; }
+.shop-category-chevron { color: var(--accent); font-size: 1.5rem; line-height: 1; transition: transform var(--transition); }
+.shop-category-toggle[aria-expanded="true"] .shop-category-chevron { transform: rotate(180deg); }
+
 .notice-bar {
   display: flex;
   align-items: flex-start;
@@ -1268,6 +1295,16 @@ html[data-theme="light"] .notice-bar { color: #2f5575; background: rgba(0, 120, 
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 22px;
 }
+.rankings-grid .table-wrap { min-width: 0; overflow-x: hidden; }
+.rankings-grid .table { min-width: 0; table-layout: fixed; }
+.rankings-grid .table th:first-child,
+.rankings-grid .table td:first-child { width: 42px; }
+.rankings-grid .table th:last-child,
+.rankings-grid .table td:last-child { width: 100px; text-align: right; }
+.rankings-grid .t-user { width: 100%; gap: 6px; }
+.rankings-grid .rank-username { flex: 1 1 auto; min-width: 0; text-overflow: clip; }
+.rankings-grid .rank-value { display: block; overflow: hidden; white-space: nowrap; }
+.rankings-grid .rank-founder-badge { flex: 0 1 auto; max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
 
 /* ========== REFERRALS ========== */
 .referral-hero {
@@ -1564,6 +1601,16 @@ html[data-theme="light"] .contact-method-card { background: #f8fbfe; }
   .referral-link-box .btn { width: 100%; }
   .profile-meta-row { flex-direction: column; align-items: flex-start; gap: 4px; }
   .pm-value { text-align: left; }
+  .rankings-grid .panel { padding: 16px; }
+  .rankings-grid .table th,
+  .rankings-grid .table td { padding: 9px 6px; font-size: 0.75rem; }
+  .rankings-grid .table th:first-child,
+  .rankings-grid .table td:first-child { width: 34px; }
+  .rankings-grid .table th:last-child,
+  .rankings-grid .table td:last-child { width: 84px; }
+  .rankings-grid .t-user { gap: 5px; }
+  .rankings-grid .t-avatar { width: 24px; height: 24px; }
+  .rankings-grid .rank-founder-badge { max-width: 58px; font-size: 0.55rem; padding: 3px 4px; }
   .modal-panel { padding: 18px; }
   .modal-actions { flex-direction: column-reverse; }
   .modal-actions .btn { width: 100%; }

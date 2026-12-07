@@ -605,7 +605,7 @@
             <div>
               <p class="eyebrow"><span class="eyebrow-line"></span>TIENDA DE CANJES</p>
               <h3 class="section-title">Canjea tus créditos</h3>
-              <p class="section-sub">Elige un paquete de Robux. El costo en créditos se ajusta según precios locales/oficiales y puede variar.</p>
+              <p class="section-sub">Pulsa Roblox para ver los paquetes de Robux disponibles.</p>
             </div>
             <div class="shop-balance">
               <span class="shop-balance-label">Tu saldo:</span>
@@ -618,36 +618,14 @@
             <p>Al canjear, recibirás tu código por <strong>el chat de soporte de PrizGames o por correo electrónico</strong>, según el medio elegido.</p>
           </div>
 
-          <h4 class="subsection-title"><span class="dot"></span>Roblox — Robux</h4>
-          <div class="packages-grid" id="packagesGrid">
-            <!-- Rendered by JS -->
-          </div>
-
-          <h4 class="subsection-title" style="margin-top:28px;"><span class="dot muted"></span>Próximamente</h4>
-          <div class="packages-grid coming-soon-grid">
-            <div class="package-card glass locked">
-              <div class="package-lock">🔒 Próximamente</div>
-              <div class="package-game">Free Fire</div>
-              <div class="package-amount">Diamantes</div>
-              <p class="package-note">Se habilitará según la audiencia.</p>
-            </div>
-            <div class="package-card glass locked">
-              <div class="package-lock">🔒 Próximamente</div>
-              <div class="package-game">Valorant</div>
-              <div class="package-amount">VP</div>
-              <p class="package-note">Se habilitará según la audiencia.</p>
-            </div>
-            <div class="package-card glass locked">
-              <div class="package-lock">🔒 Próximamente</div>
-              <div class="package-game">Mobile Legends</div>
-              <div class="package-amount">Diamantes</div>
-              <p class="package-note">Se habilitará según la audiencia.</p>
-            </div>
-            <div class="package-card glass locked">
-              <div class="package-lock">🔒 Próximamente</div>
-              <div class="package-game">Fortnite</div>
-              <div class="package-amount">V-Bucks</div>
-              <p class="package-note">Se habilitará según la audiencia.</p>
+          <button class="shop-category-toggle glass" id="robloxStoreToggle" type="button" aria-expanded="false" aria-controls="robloxRedeemOptions">
+            <span class="shop-category-name"><span aria-hidden="true">🎮</span>Roblox</span>
+            <span class="shop-category-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div id="robloxRedeemOptions" class="hidden">
+            <h4 class="subsection-title"><span class="dot"></span>Roblox — Robux</h4>
+            <div class="packages-grid" id="packagesGrid">
+              <!-- Rendered by JS -->
             </div>
           </div>
 
@@ -721,7 +699,7 @@
                   <p class="panel-eyebrow">Top usuarios</p>
                   <h3 class="panel-title">Más créditos</h3>
                 </div>
-                <span class="panel-pill">En tiempo real</span>
+                <span class="panel-pill">Actualiza cada 5 min</span>
               </div>
               <div class="table-wrap">
                 <table class="table">

@@ -13,6 +13,7 @@ const STORAGE_KEYS = {
   token: 'pg_token',
   user: 'pg_user',
   deviceId: 'pg_device_id',
+  rankingsCache: 'pg_rankings_cache_v1',
   hourlyNext: 'pg_hourly_next', // timestamp ms
   dailyClaimDate: 'pg_daily_claim_date',
   streakClaimDate: 'pg_streak_claim_date'
@@ -1423,6 +1424,61 @@ function showAfterRedeemNotice(method) {
   openConfirmModal('Solicitud en proceso', msg, { okText: 'Entendido', cancelText: null });
 }
 /* ====== RANKINGS / TABLAS ====== */
+const RANKINGS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function readRankingsCache() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.rankingsCache) || 'null');
+    if (!cached || !Array.isArray(cached.topCredits) || !Array.isArray(cached.topReferrers)) return null;
+    return cached;
+  } catch (err) {
+    console.warn('rankings cache read error', err);
+    return null;
+  }
+}
+
+function writeRankingsCache(topCredits, topReferrers) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.rankingsCache, JSON.stringify({
+      topCredits,
+      topReferrers,
+      updatedAt: Date.now()
+    }));
+  } catch (err) {
+    console.warn('rankings cache write error', err);
+  }
+}
+
+function fitRankingContent() {
+  $$('.rank-username').forEach(element => {
+    const fullName = element.dataset.fullName || '';
+    const characters = Array.from(fullName);
+    element.textContent = fullName;
+    if (!element.clientWidth || element.scrollWidth <= element.clientWidth) return;
+
+    let visibleLength = characters.length;
+    while (visibleLength > 1 && element.scrollWidth > element.clientWidth) {
+      visibleLength -= 1;
+      element.textContent = characters.slice(0, visibleLength).join('') + '*';
+    }
+    if (element.scrollWidth > element.clientWidth) element.textContent = '*';
+  });
+
+  $$('.rank-value').forEach(element => {
+    const fullValue = element.dataset.fullValue || '';
+    element.textContent = fullValue;
+    if (!element.clientWidth || element.scrollWidth <= element.clientWidth) return;
+
+    const value = Number(element.dataset.number);
+    if (Number.isFinite(value)) {
+      element.textContent = new Intl.NumberFormat('es-ES', {
+        notation: 'compact',
+        maximumFractionDigits: 1
+      }).format(value);
+    }
+  });
+}
+
 function renderRankCredits(rows) {
   const tbody = $('#rankCreditsTable');
   if (!tbody) return;
@@ -1433,20 +1489,24 @@ function renderRankCredits(rows) {
   tbody.innerHTML = rows.map((u, i) => {
     const rank = i + 1;
     const rankClass = rank === 1 ? 'top1' : rank === 2 ? 'top2' : rank === 3 ? 'top3' : '';
-    const founder = u.isTop2Founder ? '<span class="badge badge-founder">Fundador Top 2</span>' : '';
+    const username = String(u.username || 'Usuario');
+    const credits = Number(u.credits || 0);
+    const founder = u.isTop2Founder ? '<span class="badge badge-founder rank-founder-badge">Fundador Top 2</span>' : '';
     return `
       <tr>
         <td class="t-rank ${rankClass}">#${rank}</td>
         <td>
           <div class="t-user">
             <img class="t-avatar" src="${escapeHtml(u.avatar || 'ft-perfils/avatar1.svg')}" alt="Avatar">
-            <span class="t-name">${escapeHtml(u.username || 'Usuario')}${founder}</span>
+            <span class="t-name rank-username" data-full-name="${escapeHtml(username)}" title="${escapeHtml(username)}">${escapeHtml(username)}</span>
+            ${founder}
           </div>
         </td>
-        <td><strong>${formatNumber(u.credits || 0)}</strong></td>
+        <td><strong class="rank-value" data-number="${escapeHtml(String(credits))}" data-full-value="${escapeHtml(formatNumber(credits))}" title="${escapeHtml(formatNumber(credits))}">${formatNumber(credits)}</strong></td>
       </tr>
     `;
   }).join('');
+  fitRankingContent();
 }
 
 function renderRankReferrers(rows) {
@@ -1459,29 +1519,44 @@ function renderRankReferrers(rows) {
   tbody.innerHTML = rows.map((u, i) => {
     const rank = i + 1;
     const rankClass = rank === 1 ? 'top1' : rank === 2 ? 'top2' : rank === 3 ? 'top3' : '';
+    const username = String(u.username || 'Usuario');
+    const totalReferrals = Number(u.totalReferrals || 0);
     return `
       <tr>
         <td class="t-rank ${rankClass}">#${rank}</td>
         <td>
           <div class="t-user">
             <img class="t-avatar" src="${escapeHtml(u.avatar || 'ft-perfils/avatar1.svg')}" alt="Avatar">
-            <span class="t-name">${escapeHtml(u.username || 'Usuario')}</span>
+            <span class="t-name rank-username" data-full-name="${escapeHtml(username)}" title="${escapeHtml(username)}">${escapeHtml(username)}</span>
           </div>
         </td>
-        <td><strong>${formatNumber(u.totalReferrals || 0)}</strong></td>
+        <td><strong class="rank-value" data-number="${escapeHtml(String(totalReferrals))}" data-full-value="${escapeHtml(formatNumber(totalReferrals))}" title="${escapeHtml(formatNumber(totalReferrals))}">${formatNumber(totalReferrals)}</strong></td>
       </tr>
     `;
   }).join('');
+  fitRankingContent();
 }
 
-async function refreshRankings() {
+async function refreshRankings(forceRefresh = false) {
+  const cached = readRankingsCache();
+  if (cached) {
+    renderRankCredits(cached.topCredits);
+    renderRankReferrers(cached.topReferrers);
+    const cacheAge = Date.now() - Number(cached.updatedAt || 0);
+    if (!forceRefresh && cacheAge >= 0 && cacheAge < RANKINGS_CACHE_TTL_MS) return;
+  }
+
   try {
     const res = await api('getRankings', {});
     if (!res.ok) throw new Error(res.error || 'No se pudo cargar rankings');
-    renderRankCredits(res.topCredits || []);
-    renderRankReferrers(res.topReferrers || []);
+    const topCredits = res.topCredits || [];
+    const topReferrers = res.topReferrers || [];
+    renderRankCredits(topCredits);
+    renderRankReferrers(topReferrers);
+    writeRankingsCache(topCredits, topReferrers);
   } catch (err) {
     console.warn('rankings error', err);
+    if (cached) return;
     const msg = `<tr><td colspan="3" class="table-empty">No se pudieron cargar los rankings.</td></tr>`;
     if ($('#rankCreditsTable')) $('#rankCreditsTable').innerHTML = msg;
     if ($('#rankReferrersTable')) $('#rankReferrersTable').innerHTML = msg;
@@ -2093,6 +2168,14 @@ function wireEvents() {
   $('#loginForm').addEventListener('submit', handleLogin);
   $('#registerForm').addEventListener('submit', handleRegister);
 
+  const robloxStoreToggle = $('#robloxStoreToggle');
+  const robloxRedeemOptions = $('#robloxRedeemOptions');
+  robloxStoreToggle.addEventListener('click', () => {
+    const expanded = robloxStoreToggle.getAttribute('aria-expanded') === 'true';
+    robloxStoreToggle.setAttribute('aria-expanded', String(!expanded));
+    robloxRedeemOptions.classList.toggle('hidden', expanded);
+  });
+
   // Logout
   $('#logoutBtn').addEventListener('click', (e) => {
     e.preventDefault();
@@ -2200,7 +2283,8 @@ function wireEvents() {
 
   $('#logoutBtn2').addEventListener('click', () => handleLogout());
   $('#refreshProfileBtn').addEventListener('click', () => refreshMe());
-  $('#refreshRankingsBtn').addEventListener('click', refreshRankings);
+  $('#refreshRankingsBtn').addEventListener('click', () => refreshRankings(true));
+  window.addEventListener('resize', () => requestAnimationFrame(fitRankingContent), { passive: true });
 
 }
 
