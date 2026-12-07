@@ -549,6 +549,7 @@ function renderUser() {
   $('#refTotalCount').textContent = formatNumber(u.totalReferrals || 0);
   $('#refEarningsTotal').textContent = formatNumber(u.referralEarnings || 0);
   $('#refEarningsPending').textContent = formatNumber(u.referralPending || 0);
+  renderStreakProgress();
 
   // Referral link
   const link = buildReferralLink(u.referralCode);
@@ -1293,6 +1294,35 @@ function markBannerBonusWatchedToday() { localStorage.setItem('pg_banner_bonus_w
 function didWatchAdVideoToday() { return localStorage.getItem('pg_ad_video_watched') === todayStr(); }
 function didWatchBannerBonusToday() { return localStorage.getItem('pg_banner_bonus_watched') === todayStr(); }
 
+function renderStreakProgress(reward = 0) {
+  const days = Math.max(0, Number(state.user && state.user.streakDays || 0));
+  const count = $('#streakDaysCount');
+  const nextReward = $('#streakNextReward');
+  const progress = $('.streak-progress');
+  const progressBar = $('#streakProgressBar');
+  if (count) count.textContent = formatNumber(days);
+  if (!nextReward || !progress || !progressBar) return;
+
+  const milestones = (state.config && state.config.streakRewardMilestones) || [
+    { days: 30, reward: 50 },
+    { days: 60, reward: 200 },
+    { days: 90, reward: 400 }
+  ];
+  const next = milestones.find(milestone => days < milestone.days);
+  if (reward > 0) {
+    nextReward.textContent = `¡Premio de ${formatNumber(reward)} créditos recibido por tu racha!`;
+  } else if (next) {
+    nextReward.textContent = `Siguiente premio: ${formatNumber(next.reward)} créditos en el día ${next.days}.`;
+  } else {
+    nextReward.textContent = '¡Racha de 90 días completada! Sigue avanzando; no hay más premios de racha.';
+  }
+
+  const daysInCurrentStep = next ? days % 30 : 30;
+  const progressValue = Math.min(30, daysInCurrentStep);
+  progressBar.style.width = `${(progressValue / 30) * 100}%`;
+  progress.setAttribute('aria-valuenow', String(progressValue));
+}
+
 function syncDailyMissionUI() {
   const claimed = isClaimedToday(STORAGE_KEYS.dailyClaimDate);
   const status = $('#dailyMissionStatus');
@@ -1323,27 +1353,29 @@ function syncActivityMissionUI() {
   if (!status || !btn) return;
   const sawVideo = didWatchAdVideoToday();
   const sawBanner = didWatchBannerBonusToday();
+  const claimedDailyCheckin = isClaimedToday(STORAGE_KEYS.dailyClaimDate);
   if (claimed) {
     status.classList.add('claimed');
     status.querySelector('.mission-status-text').textContent = 'Reclamada hoy. Vuelve mañana.';
     btn.disabled = true;
     btn.querySelector('.btn-text').textContent = 'Ya reclamada hoy';
     if (msg) msg.textContent = 'Se reinicia cada día.';
-  } else if (sawVideo && sawBanner) {
+  } else if (claimedDailyCheckin && sawVideo && sawBanner) {
     status.classList.remove('claimed');
     status.querySelector('.mission-status-text').textContent = '¡Completada! Ya puedes reclamar.';
     btn.disabled = false;
-    btn.querySelector('.btn-text').textContent = 'Reclamar misión actividad';
-    if (msg) msg.textContent = 'Viste los 2 anuncios hoy.';
+    btn.querySelector('.btn-text').textContent = 'Activar racha de hoy';
+    if (msg) msg.textContent = 'Check-in y ambos anuncios completados.';
   } else {
     status.classList.remove('claimed');
     const parts = [];
+    parts.push((claimedDailyCheckin ? '✓' : '○') + ' Check-in');
     parts.push((sawVideo ? '✓' : '○') + ' Video');
-    parts.push((sawBanner ? '✓' : '○') + ' Bonus banner');
+    parts.push((sawBanner ? '✓' : '○') + ' Bonus');
     status.querySelector('.mission-status-text').textContent = 'Progreso: ' + parts.join('  ');
     btn.disabled = true;
-    btn.querySelector('.btn-text').textContent = 'Completa los 2 anuncios';
-    if (msg) msg.textContent = 'Debes ver el anuncio de video y el bonus horario (banner) hoy.';
+    btn.querySelector('.btn-text').textContent = 'Completa las tareas diarias';
+    if (msg) msg.textContent = 'Completa el check-in, el anuncio de video y el bonus horario de hoy.';
   }
 }
 
@@ -1365,10 +1397,16 @@ async function handleClaimDailyMission(missionId, btnId, msgId, storageKey, sync
     }
     if (isWeekly) markClaimedThisWeek(storageKey); else markClaimedToday(storageKey);
     syncFn();
+    syncActivityMissionUI();
     toast(res.message || `+${res.credited} créditos`, 'success');
     if (res.newBalance !== undefined) {
-      updateStoredUser({ ...state.user, credits: res.newBalance });
+      updateStoredUser({
+        ...state.user,
+        credits: res.newBalance,
+        streakDays: Number(res.streakDays ?? state.user.streakDays ?? 0)
+      });
       renderUser();
+      if (res.streakReward) renderStreakProgress(Number(res.streakReward));
     } else {
       await refreshMe(true);
     }

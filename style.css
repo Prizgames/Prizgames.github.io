@@ -1062,6 +1062,12 @@ html[data-theme="light"] .table td { color: #2e435a; }
 .earn-reward { display: flex; align-items: baseline; gap: 8px; margin-bottom: 18px; }
 .earn-reward-amount { font-family: var(--font-display); font-size: 1.8rem; font-weight: 900; color: var(--accent); line-height: 1; }
 .earn-reward-label { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
+.streak-summary { margin: 0 0 16px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: rgba(0,240,255,0.035); }
+.streak-summary-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-muted); font-size: 0.78rem; }
+.streak-summary-heading strong { color: var(--text); white-space: nowrap; }
+.streak-progress { height: 6px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,0.08); }
+.streak-progress span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ff9a4a, #ffcf65); transition: width 0.25s ease; }
+.streak-summary > p { margin: 8px 0 0; color: var(--text-muted); font-size: 0.72rem; line-height: 1.45; }
 .earn-cooldown { margin-top: 10px; min-height: 1.1em; font-size: 0.74rem; color: var(--text-muted); line-height: 1.4; }
 .earn-cooldown:empty { min-height: 0; margin-top: 6px; }
 

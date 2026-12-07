@@ -561,10 +561,17 @@
                 <span class="earn-badge purple">Diaria</span>
               </div>
               <h4 class="earn-card-title">Misión diaria: Actividad</h4>
-              <p class="earn-card-desc">Completa tu actividad diaria (mira 1 anuncio y vuelve) y reclama este extra.</p>
+              <p class="earn-card-desc">Haz el check-in, mira el anuncio de video y reclama el bonus horario. Al completar la misión activas tu racha diaria.</p>
               <div class="earn-reward">
                 <span class="earn-reward-amount">+<span id="earnRewardStreak">12</span></span>
-                <span class="earn-reward-label">créditos</span>
+                <span class="earn-reward-label">créditos diarios</span>
+              </div>
+              <div class="streak-summary" aria-live="polite">
+                <div class="streak-summary-heading"><span>🔥 Racha actual</span><strong><span id="streakDaysCount">0</span> días</strong></div>
+                <div class="streak-progress" role="progressbar" aria-label="Progreso al siguiente premio de racha" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0">
+                  <span id="streakProgressBar"></span>
+                </div>
+                <p id="streakNextReward">Siguiente premio: 50 créditos en el día 30.</p>
               </div>
               <div class="mission-status" id="streakMissionStatus">
                 <span class="mission-status-dot"></span>
