@@ -52,6 +52,8 @@ const state = {
 };
 let adBlockDetected = false;
 const SUPPORT_POLL_INTERVAL_MS = 15000;
+let deferredInstallPrompt = null;
+let socialBarLoaded = false;
 
 /* ====== UTILIDADES ====== */
 const $ = (sel, ctx = document) => ctx.querySelector(sel);
@@ -200,7 +202,12 @@ function showView(viewName) {
   const name = VIEW_TITLES[viewName] ? viewName : 'dashboard';
   state.currentView = name;
   $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
-  $$('.nav-item[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === name));
+  $$('.nav-item[data-view]').forEach(btn => {
+    const active = btn.dataset.view === name;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
   const title = $('#viewTitle');
   if (title) title.textContent = VIEW_TITLES[name];
   // close mobile sidebar
@@ -208,6 +215,8 @@ function showView(viewName) {
   const overlay = $('#sidebarOverlay');
   if (sidebar) sidebar.classList.remove('open');
   if (overlay) overlay.classList.remove('show');
+  const menuButton = $('#mobileMenuBtn');
+  if (menuButton) menuButton.setAttribute('aria-expanded', 'false');
   if (name === 'support') startSupportPolling();
   else stopSupportPolling();
   // lazy load per view
@@ -219,8 +228,11 @@ function showView(viewName) {
 }
 
 function initNavigation() {
-  $$('.nav-item[data-view]').forEach(btn => {
-    btn.addEventListener('click', () => showView(btn.dataset.view));
+  document.addEventListener('click', (event) => {
+    const navButton = event.target.closest('.nav-item[data-view]');
+    if (!navButton) return;
+    event.preventDefault();
+    showView(navButton.dataset.view);
   });
   // any element with data-view-goto
   document.addEventListener('click', (e) => {
@@ -234,24 +246,129 @@ function initNavigation() {
   // mobile menu
   const mobileBtn = $('#mobileMenuBtn');
   const sidebar = $('.sidebar');
+  const appScreen = $('#appScreen');
   // create overlay
   let overlay = $('#sidebarOverlay');
   if (!overlay) {
     overlay = document.createElement('div');
     overlay.id = 'sidebarOverlay';
     overlay.className = 'sidebar-overlay';
-    document.body.appendChild(overlay);
+    if (appScreen && sidebar) appScreen.insertBefore(overlay, sidebar);
+    else document.body.appendChild(overlay);
   }
   if (mobileBtn && sidebar) {
     mobileBtn.addEventListener('click', () => {
-      sidebar.classList.toggle('open');
-      overlay.classList.toggle('show', sidebar.classList.contains('open'));
+      const isOpen = !sidebar.classList.contains('open');
+      sidebar.classList.toggle('open', isOpen);
+      overlay.classList.toggle('show', isOpen);
+      mobileBtn.setAttribute('aria-expanded', String(isOpen));
     });
   }
-  overlay.addEventListener('click', () => {
+  overlay.addEventListener('click', (event) => {
+    event.preventDefault();
     sidebar.classList.remove('open');
     overlay.classList.remove('show');
+    if (mobileBtn) mobileBtn.setAttribute('aria-expanded', 'false');
   });
+}
+
+function isInstalledPwa() {
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    (window.matchMedia && window.matchMedia('(display-mode: minimal-ui)').matches) ||
+    (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) ||
+    navigator.standalone === true;
+}
+
+function setupPwaInstallGate() {
+  const gate = $('#pwaInstallGate');
+  const installButton = $('#pwaInstallBtn');
+  const instructions = $('#pwaInstallInstructions');
+  const status = $('#pwaInstallStatus');
+  if (!gate || !installButton) return;
+
+  const localPreview = location.protocol === 'file:' ||
+    location.hostname === 'localhost' ||
+    location.hostname === '127.0.0.1';
+  const updateGate = () => gate.classList.toggle('hidden', localPreview || isInstalledPwa());
+  updateGate();
+
+  if ('serviceWorker' in navigator && !localPreview) {
+    navigator.serviceWorker.register('./sw.js').catch(error => {
+      console.error('No se pudo registrar el service worker de PrizGames.', error);
+      if (status) status.textContent = 'No se pudo preparar la instalación. Comprueba tu conexión y recarga la página.';
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    installButton.disabled = false;
+    if (instructions) instructions.classList.add('hidden');
+    if (status) status.textContent = 'Tu navegador puede instalar PrizGames ahora.';
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    updateGate();
+    if (status) status.textContent = 'PrizGames quedó instalada. Ábrela desde tu pantalla de inicio.';
+    loadSocialBar();
+  });
+  window.addEventListener('pageshow', updateGate);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') updateGate();
+  });
+
+  installButton.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice.outcome === 'accepted') {
+          if (status) status.textContent = 'Instalando PrizGames...';
+        } else if (status) {
+          status.textContent = 'La instalación se canceló. Instala PrizGames para continuar.';
+        }
+      } catch (error) {
+        console.error('No se pudo iniciar la instalación de PrizGames.', error);
+        if (status) status.textContent = 'No se pudo abrir la instalación. Recarga el sitio y vuelve a intentarlo.';
+      }
+      return;
+    }
+
+    const ua = navigator.userAgent || '';
+    const isAppleMobile = /iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let help;
+    if (isAppleMobile) {
+      help = 'En Safari: pulsa Compartir y elige “Añadir a pantalla de inicio”. Luego abre PrizGames desde el nuevo icono.';
+    } else if (/Android/i.test(ua)) {
+      help = 'En Chrome: abre el menú ⋮ y pulsa “Instalar aplicación” o “Añadir a pantalla de inicio”. Después abre PrizGames desde el icono.';
+    } else {
+      help = 'En Chrome o Edge: usa el icono Instalar de la barra de direcciones o el menú del navegador. Después abre PrizGames desde el icono instalado.';
+    }
+    if (instructions) {
+      instructions.textContent = help;
+      instructions.classList.remove('hidden');
+    }
+    if (status) status.textContent = 'La instalación debe completarse antes de usar la plataforma.';
+  });
+}
+
+function loadSocialBar() {
+  const installGate = $('#pwaInstallGate');
+  if (socialBarLoaded || !state.token || (installGate && !installGate.classList.contains('hidden'))) return;
+  const script = document.createElement('script');
+  script.async = true;
+  script.referrerPolicy = 'no-referrer-when-downgrade';
+  script.src = 'https://unfoldedtrade.com/bRXYVDs.dRGplV0cY/WScI/IeJme9/u/Z-ULlsk/PJTkcr3mMDDNEvx_NBTqc/tMN/zec-wWMuTxEN2/MlQw';
+  script.settings = {};
+  script.addEventListener('error', () => {
+    socialBarLoaded = false;
+    console.error('No se pudo cargar la barra social de anuncios.');
+  }, { once: true });
+  document.body.appendChild(script);
+  socialBarLoaded = true;
 }
 
 /* ====== AUTH UI ====== */
@@ -266,6 +383,7 @@ function showApp() {
   renderUser();
   renderConfig();
   showView('dashboard');
+  loadSocialBar();
 }
 
 function switchAuthTab(tab) {
@@ -404,12 +522,12 @@ async function loadPublicConfig() {
 
 function defaultPackages() {
   return [
-    { id: 'rbx10',  amount: 10,  credits: 650,  label: '10 Robux' },
-    { id: 'rbx40',  amount: 40,  credits: 2340, label: '40 Robux' },
-    { id: 'rbx80',  amount: 80,  credits: 4420, label: '80 Robux' },
-    { id: 'rbx100', amount: 100, credits: 5460, label: '100 Robux' },
-    { id: 'rbx200', amount: 200, credits: 10400, label: '200 Robux' },
-    { id: 'rbx400', amount: 400, credits: 19500,label: '400 Robux' }
+    { id: 'rbx10',  amount: 10,  credits: 845,  label: '10 Robux' },
+    { id: 'rbx40',  amount: 40,  credits: 3042, label: '40 Robux' },
+    { id: 'rbx80',  amount: 80,  credits: 5746, label: '80 Robux' },
+    { id: 'rbx100', amount: 100, credits: 7098, label: '100 Robux' },
+    { id: 'rbx200', amount: 200, credits: 13520, label: '200 Robux' },
+    { id: 'rbx400', amount: 400, credits: 25350,label: '400 Robux' }
   ];
 }
 /* ====== AUTH HANDLERS ====== */
@@ -1217,10 +1335,9 @@ function openRedeemModal(pkg) {
   $('#redeemError').textContent = '';
 
   // reset contact fields
-  const waRadio = document.querySelector('input[name="contactMethod"][value="WhatsApp"]');
-  if (waRadio) waRadio.checked = true;
+  const supportRadio = document.querySelector('input[name="contactMethod"][value="Soporte"]');
+  if (supportRadio) supportRadio.checked = true;
   updateContactMethodUI();
-  $('#phoneNumber').value = '';
   $('#contactEmail').value = '';
   // default email to user's email
   if (state.user.email) $('#contactEmail').value = state.user.email;
@@ -1234,8 +1351,8 @@ function closeRedeemModal() {
 }
 
 function updateContactMethodUI() {
-  const method = (document.querySelector('input[name="contactMethod"]:checked') || {}).value || 'WhatsApp';
-  $('#whatsappFields').classList.toggle('hidden', method !== 'WhatsApp');
+  const method = (document.querySelector('input[name="contactMethod"]:checked') || {}).value || 'Soporte';
+  $('#supportFields').classList.toggle('hidden', method !== 'Soporte');
   $('#emailFields').classList.toggle('hidden', method !== 'Correo');
 }
 
@@ -1253,19 +1370,18 @@ async function handleRedeemSubmit(e) {
     return;
   }
 
-  const method = (document.querySelector('input[name="contactMethod"]:checked') || {}).value || 'WhatsApp';
+  const method = (document.querySelector('input[name="contactMethod"]:checked') || {}).value || 'Soporte';
   let contactValue = '';
 
-  if (method === 'WhatsApp') {
-    const code = $('#countryCode').value.trim();
-    const phone = $('#phoneNumber').value.trim().replace(/[\s\-().]/g, '');
-    if (!code) { errEl.textContent = 'Selecciona el código de país.'; return; }
-    if (!/^\d{6,15}$/.test(phone)) { errEl.textContent = 'Ingresa un número de WhatsApp válido (solo números, 6 a 15 dígitos).'; return; }
-    contactValue = `${code} ${phone}`;
-  } else {
+  if (method === 'Correo') {
     const email = $('#contactEmail').value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { errEl.textContent = 'Ingresa un correo electrónico válido.'; return; }
     contactValue = email;
+  } else if (method === 'Soporte') {
+    contactValue = 'Chat de soporte';
+  } else {
+    errEl.textContent = 'Selecciona un método de entrega válido.';
+    return;
   }
 
   const btn = $('#redeemSubmitBtn');
@@ -1301,9 +1417,9 @@ async function handleRedeemSubmit(e) {
 }
 
 function showAfterRedeemNotice(method) {
-  const msg = method === 'WhatsApp'
-    ? 'Tu solicitud está en proceso. Recibirás tu código por WhatsApp y una notificación por correo electrónico (Google/Gmail) cuando tu código haya sido entregado.'
-    : 'Tu solicitud está en proceso. Recibirás tu código por correo electrónico y una notificación por Gmail cuando tu código haya sido entregado.';
+  const msg = method === 'Soporte'
+    ? 'Tu solicitud está en proceso. El código aparecerá en el chat de soporte privado de PrizGames cuando el canje sea aprobado.'
+    : 'Tu solicitud está en proceso. Enviaremos el código al correo electrónico que indicaste cuando el canje sea aprobado.';
   openConfirmModal('Solicitud en proceso', msg, { okText: 'Entendido', cancelText: null });
 }
 /* ====== RANKINGS / TABLAS ====== */
@@ -1517,7 +1633,11 @@ function renderMyRedeemsTable(rows) {
     return;
   }
   tbody.innerHTML = rows.map(r => {
-    const code = r.codigoEntregado ? `<span class=\"mono\" style=\"color:var(--accent);font-weight:700;\">${escapeHtml(r.codigoEntregado)}</span>` : '<span class=\"muted\">?</span>';
+    const code = r.codigoEntregado
+      ? `<span class=\"mono\" style=\"color:var(--accent);font-weight:700;\">${escapeHtml(r.codigoEntregado)}</span>`
+      : (r.estado === 'Entregado' && r.tipoContacto === 'Soporte'
+        ? '<span class="muted">En chat de soporte</span>'
+        : '<span class="muted">Pendiente</span>');
     return `
       <tr>
         <td>${escapeHtml(formatDate(r.fecha))}</td>
@@ -2019,9 +2139,6 @@ function wireEvents() {
   $$('input[name="contactMethod"]').forEach(r => {
     r.addEventListener('change', updateContactMethodUI);
   });
-  $('#phoneNumber').addEventListener('input', () => {
-    $('#phoneNumber').value = $('#phoneNumber').value.replace(/[^\d]/g, '').slice(0, 15);
-  });
   $('#redeemForm').addEventListener('submit', handleRedeemSubmit);
 
   // History / refresh buttons
@@ -2090,10 +2207,10 @@ function wireEvents() {
 /* ====== ARRANQUE ====== */
 function bootstrap() {
   initTheme();
+  setupPwaInstallGate();
   initAuthUI();
   wireEvents();
   initNavigation();
-  populateCountrySelect();
   syncHourlyUI();
   startHourlyTicker();
   syncDailyMissionUI();

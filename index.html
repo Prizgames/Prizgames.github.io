@@ -8,13 +8,27 @@
   <meta name="theme-color" content="#060b19" />
   <meta name="9f42854d5b37377941301c01d76b60a57609cda5" content="9f42854d5b37377941301c01d76b60a57609cda5" />
   <title>PrizGames — Gana créditos, canjea monedas</title>
-  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="pwa-icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="pwa-icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <section id="pwaInstallGate" class="pwa-install-gate" role="dialog" aria-modal="true" aria-labelledby="pwaInstallTitle">
+    <div class="pwa-install-card glass">
+      <img class="pwa-install-icon" src="pwa-icon.svg" alt="" width="88" height="88" />
+      <p class="eyebrow"><span class="eyebrow-line"></span>APLICACIÓN OFICIAL</p>
+      <h1 id="pwaInstallTitle">Instala PrizGames</h1>
+      <p class="pwa-install-copy">Para usar la plataforma, instala PrizGames en tu dispositivo. Tendrás acceso directo desde tu pantalla de inicio.</p>
+      <button id="pwaInstallBtn" class="btn btn-primary btn-full" type="button">Instalar PrizGames</button>
+      <div id="pwaInstallInstructions" class="pwa-install-instructions hidden" aria-live="polite"></div>
+      <p id="pwaInstallStatus" class="pwa-install-status" aria-live="polite"></p>
+    </div>
+  </section>
+
   <!-- Ambient background effects -->
   <div class="bg-orb orb-1"></div>
   <div class="bg-orb orb-2"></div>
@@ -213,49 +227,58 @@
         </div>
       </div>
 
-      <nav class="nav" aria-label="Navegación principal">
-        <button class="nav-item active" data-view="dashboard">
+      <nav id="primaryNavigation" class="nav" aria-label="Navegación principal">
+        <div class="nav-group">
+          <span class="nav-group-label">Plataforma</span>
+          <button class="nav-item active" type="button" data-view="dashboard">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
           </span>
           <span class="nav-label">Inicio</span>
-        </button>
-        <button class="nav-item" data-view="earn">
+          </button>
+          <button class="nav-item" type="button" data-view="earn">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="m9 10 2 2 4-5"/></svg>
           </span>
           <span class="nav-label">Ganar créditos</span>
-        </button>
-        <button class="nav-item" data-view="shop">
+          </button>
+          <button class="nav-item" type="button" data-view="shop">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8h14l-1.2 10.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 4H2"/><circle cx="9" cy="20" r="1"/><circle cx="16" cy="20" r="1"/></svg>
           </span>
           <span class="nav-label">Tienda / Canjes</span>
-        </button>
-        <button class="nav-item" data-view="rankings">
+          </button>
+        </div>
+        <div class="nav-group">
+          <span class="nav-group-label">Comunidad</span>
+          <button class="nav-item" type="button" data-view="rankings">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 20V10"/><path d="M12 20V4"/><path d="M17 20v-7"/></svg>
           </span>
           <span class="nav-label">Rankings</span>
-        </button>
-        <button class="nav-item" data-view="referrals">
+          </button>
+          <button class="nav-item" type="button" data-view="referrals">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </span>
           <span class="nav-label">Referidos</span>
-        </button>
-        <button class="nav-item" data-view="profile">
+          </button>
+        </div>
+        <div class="nav-group">
+          <span class="nav-group-label">Cuenta</span>
+          <button class="nav-item" type="button" data-view="profile">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg>
           </span>
           <span class="nav-label">Mi perfil</span>
-        </button>
-        <button class="nav-item" data-view="support">
+          </button>
+          <button class="nav-item" type="button" data-view="support">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </span>
           <span class="nav-label">Soporte</span>
-        </button>
+          </button>
+        </div>
       </nav>
 
       <div class="sidebar-bottom">
@@ -271,7 +294,7 @@
     <!-- Main content -->
     <div class="app-main-wrap">
       <header class="app-header">
-        <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" type="button" aria-label="Abrir menú">
+        <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="primaryNavigation">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
         <div class="header-title-wrap">
@@ -592,7 +615,7 @@
 
           <div class="notice-bar">
             <span class="notice-icon">📬</span>
-            <p>Al canjear, recibirás tu código por <strong>WhatsApp o en el chat de tu solicitud</strong> (según el medio elegido) y una <strong>notificación por correo electrónico (vía Google/Gmail)</strong> cuando tu código haya sido entregado.</p>
+            <p>Al canjear, recibirás tu código por <strong>el chat de soporte de PrizGames o por correo electrónico</strong>, según el medio elegido.</p>
           </div>
 
           <h4 class="subsection-title"><span class="dot"></span>Roblox — Robux</h4>
@@ -957,7 +980,7 @@
                   <div class="pib-icon">🎮</div>
                   <div>
                     <strong>Canjes de Robux</strong>
-                    <p>Los canjes se procesan manualmente. Recibirás el código por el medio que elijas (WhatsApp/Correo) y una notificación por Gmail cuando sea entregado.</p>
+                    <p>Los canjes se procesan manualmente. Recibirás el código en el chat de soporte de PrizGames o por correo electrónico, según el medio que elijas.</p>
                   </div>
                 </div>
               </div>
@@ -1107,49 +1130,36 @@
 
         <div class="notice-bar compact">
           <span class="notice-icon">ℹ️</span>
-          <p>Al confirmar, se descontarán los créditos y se creará tu solicitud. Recibirás el código por <strong>WhatsApp o en el chat de tu solicitud</strong> y una <strong>notificación por correo (Google/Gmail)</strong> cuando sea entregado.</p>
+          <p>Al confirmar, se descontarán los créditos y se creará tu solicitud. Recibirás el código por <strong>el chat de soporte de PrizGames o por correo electrónico</strong>, según el medio que elijas.</p>
         </div>
 
         <form id="redeemForm" novalidate>
           <input type="hidden" id="redeemPackageId" value="" />
 
           <div class="form-group">
-            <label class="label">Método de contacto para recibir el código</label>
+            <label class="label">Método de entrega del código</label>
             <div class="contact-methods">
               <label class="contact-method-option">
-                <input type="radio" name="contactMethod" value="WhatsApp" checked>
+                <input type="radio" name="contactMethod" value="Soporte" checked>
                 <span class="contact-method-card">
                   <span class="cm-icon">💬</span>
-                  <span class="cm-text"><strong>WhatsApp / Teléfono</strong><small>Te contactamos por WhatsApp</small></span>
+                  <span class="cm-text"><strong>Chat de soporte</strong><small>El código aparecerá en el chat de PrizGames</small></span>
                 </span>
               </label>
               <label class="contact-method-option">
                 <input type="radio" name="contactMethod" value="Correo">
                 <span class="contact-method-card">
                   <span class="cm-icon">✉️</span>
-                  <span class="cm-text"><strong>Correo electrónico</strong><small>Recibes aviso por email</small></span>
+                  <span class="cm-text"><strong>Correo electrónico</strong><small>Enviaremos el código a tu correo</small></span>
                 </span>
               </label>
             </div>
           </div>
 
-          <div id="whatsappFields" class="contact-fields">
-            <div class="form-group">
-              <label class="label" for="countryCode">Código de país</label>
-              <div class="input-wrap">
-                <span class="input-icon">🌍</span>
-                <select class="input select" id="countryCode">
-                  <!-- Populated by JS with all countries -->
-                </select>
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="label" for="phoneNumber">Número de WhatsApp</label>
-              <div class="input-wrap">
-                <span class="input-icon">📱</span>
-                <input class="input" type="tel" id="phoneNumber" placeholder="Ej: 4121234567" inputmode="numeric" />
-              </div>
-              <p class="field-hint">Solo números, sin espacios ni guiones. Se combinará con el código de país.</p>
+          <div id="supportFields" class="contact-fields">
+            <div class="notice-bar compact">
+              <span class="notice-icon">🔒</span>
+              <p>El código se enviará de forma privada al chat de soporte de tu cuenta.</p>
             </div>
           </div>
 
@@ -1160,7 +1170,7 @@
                 <span class="input-icon">✉</span>
                 <input class="input" type="email" id="contactEmail" placeholder="tu@correo.com" />
               </div>
-              <p class="field-hint">A este correo llegará la notificación cuando tu código sea entregado.</p>
+              <p class="field-hint">A este correo enviaremos el código de canje.</p>
             </div>
           </div>
 
