@@ -1193,7 +1193,7 @@ html[data-theme="light"] .cooldown-bar { background: #dbe7f3; }
   outline-offset: 3px;
 }
 .shop-category-name { display: flex; align-items: center; gap: 12px; font-size: 1rem; font-weight: 800; }
-.shop-category-name > span { font-size: 1.25rem; }
+.shop-category-icon { width: 36px; height: 36px; flex: 0 0 auto; object-fit: contain; }
 .shop-category-chevron { color: var(--accent); font-size: 1.5rem; line-height: 1; transition: transform var(--transition); }
 .shop-category-toggle[aria-expanded="true"] .shop-category-chevron { transform: rotate(180deg); }
 
