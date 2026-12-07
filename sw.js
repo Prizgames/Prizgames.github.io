@@ -1,4 +1,4 @@
-const CACHE_NAME = 'prizgames-pwa-v2';
+const CACHE_NAME = 'prizgames-pwa-v4';
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,8 +6,6 @@ const APP_SHELL = [
   './app.js',
   './config.js',
   './manifest.webmanifest',
-  './favicon.svg',
-  './pwa-icon.svg',
   './pwa-icon-192.png',
   './pwa-icon-512.png',
   './ft-perfils/avatar1.svg',
