@@ -22,6 +22,7 @@ const API_CACHE_TTL_MS = {
   getPublicConfig: 5 * 60 * 1000,
   getRankings: 5 * 60 * 1000,
   getRecentRedeems: 2 * 60 * 1000,
+  getNews: 60 * 1000,
   getMyHistory: 60 * 1000,
   getMyRedeems: 60 * 1000,
   getSupportMessages: 5 * 1000
@@ -31,7 +32,7 @@ const API_CACHE_INVALIDATIONS = {
   claimAd: ['getMyHistory', 'getRankings'],
   claimHourly: ['getMyHistory', 'getRankings'],
   claimDailyMission: ['getMyHistory', 'getRankings'],
-  createRedeem: ['getMyHistory', 'getMyRedeems', 'getRecentRedeems', 'getRankings'],
+  createRedeem: ['getMyHistory', 'getMyRedeems', 'getRecentRedeems', 'getRankings', 'getSupportMessages'],
   sendGift: ['getMyHistory', 'getRankings'],
   sendSupportMessage: ['getSupportMessages']
 };
@@ -292,14 +293,15 @@ const VIEW_TITLES = {
   rankings: 'Rankings',
   referrals: 'Referidos',
   profile: 'Mi perfil',
-  support: 'Soporte'
+  support: 'Soporte',
+  news: 'Novedades'
 };
 
 function showView(viewName) {
   const name = VIEW_TITLES[viewName] ? viewName : 'dashboard';
   state.currentView = name;
   $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
-  $$('.nav-item[data-view]').forEach(btn => {
+  $$('.nav-item[data-view], .quick-nav-item[data-view]').forEach(btn => {
     const active = btn.dataset.view === name;
     btn.classList.toggle('active', active);
     if (active) btn.setAttribute('aria-current', 'page');
@@ -322,11 +324,12 @@ function showView(viewName) {
   if (name === 'rankings') { refreshRankings(); refreshRecentRedeems(true); }
   if (name === 'profile') { refreshMe(); }
   if (name === 'referrals') { refreshMe(true); }
+  if (name === 'news') loadNews(true);
 }
 
 function initNavigation() {
   document.addEventListener('click', (event) => {
-    const navButton = event.target.closest('.nav-item[data-view]');
+    const navButton = event.target.closest('.nav-item[data-view], .quick-nav-item[data-view]');
     if (!navButton) return;
     event.preventDefault();
     showView(navButton.dataset.view);
@@ -605,13 +608,13 @@ async function loadPublicConfig() {
     }
   };
   try {
-    const res = await api('getPublicConfig', {}, { onCache: renderCachedConfig });
+    const res = await api('getPublicConfig', {}, { force: true, onCache: renderCachedConfig });
     renderCachedConfig(res);
   } catch (e) {
     // fallback defaults
     state.config = {
       rewardAd: 4, rewardHourly: 5, rewardDailyMission: 8, rewardStreakMission: 12,
-      cooldownHourlyMinutes: 60,
+      cooldownHourlyMinutes: 30,
       packages: defaultPackages()
     };
     renderConfig();
@@ -620,12 +623,12 @@ async function loadPublicConfig() {
 
 function defaultPackages() {
   return [
-    { id: 'rbx10',  amount: 10,  credits: 845,  label: '10 Robux' },
-    { id: 'rbx40',  amount: 40,  credits: 3042, label: '40 Robux' },
-    { id: 'rbx80',  amount: 80,  credits: 5746, label: '80 Robux' },
-    { id: 'rbx100', amount: 100, credits: 7098, label: '100 Robux' },
-    { id: 'rbx200', amount: 200, credits: 13520, label: '200 Robux' },
-    { id: 'rbx400', amount: 400, credits: 25350,label: '400 Robux' }
+    { id: 'rbx10',  amount: 10,  credits: 1014,  label: '10 Robux' },
+    { id: 'rbx40',  amount: 40,  credits: 3651, label: '40 Robux' },
+    { id: 'rbx80',  amount: 80,  credits: 6896, label: '80 Robux' },
+    { id: 'rbx100', amount: 100, credits: 8518, label: '100 Robux' },
+    { id: 'rbx200', amount: 200, credits: 16224, label: '200 Robux' },
+    { id: 'rbx400', amount: 400, credits: 30420,label: '400 Robux' }
   ];
 }
 /* ====== AUTH HANDLERS ====== */
@@ -972,7 +975,14 @@ let bannerRetryMode = 'claim';
 
 function getHourlyNext() {
   const v = localStorage.getItem(STORAGE_KEYS.hourlyNext);
-  return v ? Number(v) : 0;
+  const next = v ? Number(v) : 0;
+  const cooldownMs = Number(state.config && state.config.cooldownHourlyMinutes || 30) * 60000;
+  const maxNext = Date.now() + cooldownMs;
+  if (next > maxNext) {
+    setHourlyNext(maxNext);
+    return maxNext;
+  }
+  return next;
 }
 function setHourlyNext(ts) {
   localStorage.setItem(STORAGE_KEYS.hourlyNext, String(ts));
@@ -994,7 +1004,7 @@ function syncHourlyUI() {
   const next = getHourlyNext();
   const now = Date.now();
   const remaining = next - now;
-  const totalMs = 60 * 60 * 1000;
+  const totalMs = Number(state.config && state.config.cooldownHourlyMinutes || 30) * 60 * 1000;
 
   if (remaining > 0) {
     timerEl.textContent = formatCountdown(remaining);
@@ -1215,7 +1225,7 @@ async function awardHourlyBonus() {
     }
 
     toast(res.message || `+${res.credited} créditos`, 'success');
-    setHourlyNext(Date.now() + Number(res.nextClaimMs || 60 * 60 * 1000));
+    setHourlyNext(Date.now() + Number(res.nextClaimMs || 30 * 60 * 1000));
     markBannerBonusWatchedToday();
     closeBannerVerification();
     bannerFlowState = { active: false, rewarding: false };
@@ -1464,7 +1474,7 @@ function renderPackages() {
 function openRedeemModal(pkg) {
   state.pendingRedeemPackage = pkg;
   $('#redeemPackageId').value = pkg.id;
-  $('#redeemPkgLabel').textContent = `Roblox - ${pkg.label || (pkg.amount + ' Robux')}`;
+  $('#redeemPkgLabel').textContent = `${pkg.game || 'Roblox'} - ${pkg.label || (pkg.amount + ' Robux')}`;
   $('#redeemPkgCost').textContent = `${formatNumber(pkg.credits)} créditos`;
   $('#redeemUserBalance').textContent = `${formatNumber(state.user.credits || 0)} créditos`;
   $('#redeemError').textContent = '';
@@ -1532,6 +1542,9 @@ async function handleRedeemSubmit(e) {
       return;
     }
     toast(res.message || 'Solicitud de canje creada. Está en proceso.', 'success', 5000);
+    if (res.notificationSent === false && res.notificationWarning) {
+      toast(res.notificationWarning, 'error', 7000);
+    }
     closeRedeemModal();
     if (res.newBalance !== undefined) {
       updateStoredUser({ ...state.user, credits: res.newBalance });
@@ -1782,7 +1795,7 @@ function renderHistoryTable(rows) {
     tbody.innerHTML = '<tr><td colspan="4" class="table-empty">No hay movimientos todavía.</td></tr>';
     return;
   }
-  tbody.innerHTML = rows.map(r => {
+  tbody.innerHTML = rows.slice(0, 5).map(r => {
     const amount = String(r.cantidad || '');
     const isPos = amount.trim().startsWith('+');
     const isNeg = amount.trim().startsWith('-');
@@ -1862,6 +1875,46 @@ async function refreshMyRedeems(forceRefresh = false) {
   }
 }
 
+function renderNews(items) {
+  const container = $('#newsList');
+  if (!container) return;
+  if (!items || !items.length) {
+    container.innerHTML = '<div class="panel glass news-empty">Todavía no hay novedades publicadas.</div>';
+    return;
+  }
+  container.innerHTML = items.map(item => `
+    <article class="panel glass news-card">
+      <div class="news-card-top">
+        <span class="news-label">Actualización</span>
+        <time class="news-date">${escapeHtml(formatDate(item.publishedAt))}</time>
+      </div>
+      <h4 class="news-title">${escapeHtml(item.title || 'Novedad')}</h4>
+      <p class="news-summary">${escapeHtml(item.summary || '')}</p>
+      ${item.details ? `<p class="news-details">${escapeHtml(item.details)}</p>` : ''}
+    </article>
+  `).join('');
+}
+
+async function loadNews(forceRefresh = false) {
+  const renderCachedNews = response => {
+    if (response.ok) renderNews(response.news || []);
+  };
+  try {
+    const response = await api('getNews', {}, {
+      force: forceRefresh,
+      onCache: renderCachedNews
+    });
+    if (!response.ok) throw new Error(response.error || 'No se pudieron cargar las novedades.');
+    renderCachedNews(response);
+  } catch (error) {
+    console.warn('news load error', error);
+    const container = $('#newsList');
+    if (container && !container.querySelector('.news-card')) {
+      container.innerHTML = '<div class="panel glass news-empty">No se pudieron cargar las novedades. Inténtalo de nuevo.</div>';
+    }
+  }
+}
+
 function renderSupportMessages(messages) {
   const container = $('#supportMessages');
   if (!container) return;
@@ -1881,7 +1934,7 @@ function renderSupportMessages(messages) {
     const senderName = fromSupport ? 'PrizGames Support' : (state.user.username || 'Tú');
     const nameClass = fromSupport ? 'chat-support-name' : '';
     const verified = fromSupport ? '<span class="msg-verified" aria-label="Verificado">✓</span>' : '';
-    const body = escapeHtml(message.message || '').replace(/\r?\n/g, '<br>');
+    const body = renderSupportMessageContent(message.message || '');
     return `<div class="chat-msg ${fromSupport ? 'from-support' : 'from-user'}">
       <div class="chat-msg-meta"><span class="chat-msg-name ${nameClass}">${escapeHtml(senderName)}${verified}</span><span>${escapeHtml(formatDate(message.fecha))}</span></div>
       <div class="chat-msg-bubble">${body}</div>
@@ -1889,6 +1942,62 @@ function renderSupportMessages(messages) {
   }).join('');
   container.dataset.messageSnapshot = snapshot;
   if (shouldScrollToBottom) container.scrollTop = container.scrollHeight;
+}
+
+const REDEEM_DELIVERY_MESSAGE_PREFIX = '[[PG_REDEEM_DELIVERY_V1]]';
+
+function renderSupportMessageContent(rawMessage) {
+  const raw = String(rawMessage || '');
+  if (!raw.startsWith(REDEEM_DELIVERY_MESSAGE_PREFIX)) {
+    return escapeHtml(raw).replace(/\r?\n/g, '<br>');
+  }
+  try {
+    const delivery = JSON.parse(raw.slice(REDEEM_DELIVERY_MESSAGE_PREFIX.length));
+    if (!delivery || typeof delivery.package !== 'string' || typeof delivery.code !== 'string' ||
+        typeof delivery.redeemId !== 'string') throw new Error('Invalid redeem delivery message');
+    const redeemLink = delivery.redeemUrl === 'https://www.roblox.com/es/redeem'
+      ? '<a class="redeem-delivery-link" href="https://www.roblox.com/es/redeem" target="_blank" rel="noopener noreferrer">Abrir Roblox para canjear</a><p class="redeem-delivery-note">Recuerda iniciar sesión en Roblox para canjearlo.</p>'
+      : '<p class="redeem-delivery-note">Sigue las instrucciones oficiales de la plataforma correspondiente para canjearlo.</p>';
+    return `
+      <div class="redeem-delivery-card">
+        <p class="redeem-delivery-title">Tu canje fue aprobado y entregado</p>
+        <p class="redeem-delivery-package">${escapeHtml(delivery.package)}</p>
+        <div class="redeem-delivery-code-row">
+          <code>${escapeHtml(delivery.code)}</code>
+          <button class="redeem-copy-code" type="button" data-copy-redeem-code="${escapeHtml(delivery.code)}">Copiar código</button>
+        </div>
+        ${redeemLink}
+        <p class="redeem-delivery-id">ID de solicitud: ${escapeHtml(delivery.redeemId)}</p>
+      </div>
+    `;
+  } catch (err) {
+    console.warn('No se pudo interpretar el mensaje de entrega del canje.', err);
+    return escapeHtml(raw).replace(/\r?\n/g, '<br>');
+  }
+}
+
+async function copyRedeemCode(button) {
+  const code = button.dataset.copyRedeemCode || '';
+  if (!code) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(code);
+    } else {
+      const field = document.createElement('textarea');
+      field.value = code;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      if (!copied) throw new Error('El navegador no permitió copiar el código.');
+    }
+    toast('Código de canje copiado.', 'success');
+  } catch (err) {
+    toast('No se pudo copiar el código. Selecciónalo y cópialo manualmente.', 'error');
+  }
 }
 
 async function refreshSupportMessages() {
@@ -2357,6 +2466,7 @@ function wireEvents() {
   // History / refresh buttons
   $('#refreshHistoryBtn').addEventListener('click', () => { refreshMyHistory(true); toast('Historial actualizado.', 'info'); });
   $('#refreshMyRedeemsBtn').addEventListener('click', () => { refreshMyRedeems(true); toast('Solicitudes actualizadas.', 'info'); });
+  $('#refreshNewsBtn').addEventListener('click', () => loadNews(true));
 
   // Referral copy
   $('#copyRefLinkBtn').addEventListener('click', async () => {
@@ -2391,6 +2501,10 @@ function wireEvents() {
 
   // Support
   $('#supportForm').addEventListener('submit', handleSupportSubmit);
+  $('#supportMessages').addEventListener('click', event => {
+    const button = event.target.closest('[data-copy-redeem-code]');
+    if (button) copyRedeemCode(button);
+  });
   $('#supportInfoMenuBtn').addEventListener('click', () => {
     const menu = $('#supportInfoMenu');
     const isOpen = !menu.classList.contains('hidden');

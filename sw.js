@@ -1,4 +1,4 @@
-const CACHE_NAME = 'prizgames-pwa-v9';
+const CACHE_NAME = 'prizgames-pwa-v15';
 const APP_SHELL = [
   './',
   './index.html',

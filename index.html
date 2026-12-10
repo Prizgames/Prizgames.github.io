@@ -103,7 +103,7 @@
           </div>
           <div class="perk">
             <span class="perk-icon">🎁</span>
-            <div><strong>+25 créditos</strong><small>Por registrarte con referido</small></div>
+            <div><strong>+45 créditos</strong><small>Por registrarte con referido</small></div>
           </div>
         </div>
         <p class="auth-note">
@@ -169,7 +169,7 @@
             <p class="field-hint">Debe comenzar con una letra y tener al menos 6 caracteres. La contraseña se guarda exactamente como la escribes, incluidos ceros al final.</p>
           </div>
           <div class="form-group">
-            <label class="label" for="regReferral">Código de referido <span class="muted">(opcional, +25 créditos)</span></label>
+            <label class="label" for="regReferral">Código de referido <span class="muted">(opcional, +45 créditos)</span></label>
             <div class="input-wrap">
               <span class="input-icon">🎟</span>
               <input class="input" type="text" id="regReferral" name="referral" placeholder="Ej: ABCD1234" maxlength="20" />
@@ -256,6 +256,12 @@
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 20V10"/><path d="M12 20V4"/><path d="M17 20v-7"/></svg>
           </span>
           <span class="nav-label">Rankings</span>
+          </button>
+          <button class="nav-item" type="button" data-view="news">
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+          </span>
+          <span class="nav-label">Novedades</span>
           </button>
           <button class="nav-item" type="button" data-view="referrals">
           <span class="nav-icon">
@@ -394,7 +400,7 @@
                   <div class="qei-icon">⏱️</div>
                   <div class="qei-body">
                     <strong>Bonus horario</strong>
-                    <small>+<span id="dashRewardHourly">5</span> créditos cada hora</small>
+                    <small>+<span id="dashRewardHourly">5</span> créditos cada 30 minutos</small>
                   </div>
                   <button class="btn btn-sm btn-primary" data-view-goto="earn">Ir</button>
                 </div>
@@ -773,7 +779,7 @@
             <div>
               <p class="eyebrow"><span class="eyebrow-line"></span>SISTEMA DE REFERIDOS</p>
               <h3 class="section-title">Invita y gana de por vida</h3>
-              <p class="section-sub">Comparte tu código. Tu invitado recibe <strong>+25 créditos</strong> al registrarse y tú ganas el <strong class="accent">3% de por vida</strong> de cada crédito que genere.</p>
+              <p class="section-sub">Comparte tu código. Tu invitado recibe <strong>+45 créditos</strong> al registrarse y tú ganas el <strong class="accent">3% de por vida</strong> de cada crédito que genere.</p>
             </div>
           </div>
 
@@ -806,7 +812,7 @@
                 <span class="ref-stat-label">Comisión de por vida</span>
               </div>
               <div class="ref-stat">
-                <span class="ref-stat-value">+25</span>
+                <span class="ref-stat-value">+45</span>
                 <span class="ref-stat-label">Bono para tu invitado</span>
               </div>
             </div>
@@ -837,7 +843,7 @@
             <div>
               <h4 class="info-panel-title">Reglas del sistema de referidos</h4>
               <ul class="info-list">
-                <li>El bono de <strong>+25 créditos</strong> se aplica una sola vez al nuevo usuario cuando se registra con un código válido.</li>
+                <li>El bono de <strong>+45 créditos</strong> se aplica una sola vez al nuevo usuario cuando se registra con un código válido.</li>
                 <li>La comisión del <strong>3%</strong> se calcula sobre los créditos que tu referido gane por <strong>anuncios, bonus horario y misiones</strong>; las fracciones se acumulan hasta completar un crédito.</li>
                 <li>La comisión es <strong>de por vida</strong> mientras ambas cuentas existan y estén activas.</li>
                 <li>No se permite auto-referirse ni crear cuentas falsas. El administrador puede ajustar saldos en caso de abuso.</li>
@@ -1016,12 +1022,44 @@
           </div>
         </section>
 
+        <!-- ========== NEWS VIEW ========== -->
+        <section id="view-news" class="view">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span>PRIZGAMES</p>
+              <h3 class="section-title">Novedades</h3>
+              <p class="section-sub">Cambios y mejoras importantes de la plataforma, en un solo lugar.</p>
+            </div>
+            <button class="btn btn-ghost" id="refreshNewsBtn" type="button">Actualizar</button>
+          </div>
+          <div class="news-list" id="newsList" aria-live="polite">
+            <div class="panel glass news-empty">Cargando novedades...</div>
+          </div>
+        </section>
+
       </main>
 
       <footer class="app-footer">
         <p>© 2026 PrizGames. Los canjes están sujetos a verificación.</p>
       </footer>
     </div>
+    <nav class="quick-nav" id="quickNavigation" aria-label="Accesos rápidos">
+      <button class="quick-nav-item" type="button" data-view="dashboard" aria-label="Ir a inicio">
+        <span class="quick-nav-icon" aria-hidden="true">⌂</span><span>Inicio</span>
+      </button>
+      <button class="quick-nav-item" type="button" data-view="shop" aria-label="Ir a tienda y canjes">
+        <span class="quick-nav-icon" aria-hidden="true">▣</span><span>Tienda</span>
+      </button>
+      <button class="quick-nav-item quick-nav-news" type="button" data-view="news" aria-label="Ver novedades">
+        <span class="quick-nav-icon" aria-hidden="true">✦</span><span>Nuevo</span>
+      </button>
+      <button class="quick-nav-item" type="button" data-view="referrals" aria-label="Ir a referidos">
+        <span class="quick-nav-icon" aria-hidden="true">♧</span><span>Referidos</span>
+      </button>
+      <button class="quick-nav-item" type="button" data-view="profile" aria-label="Ir a perfil">
+        <span class="quick-nav-icon" aria-hidden="true">◉</span><span>Perfil</span>
+      </button>
+    </nav>
   </div>
 
   <div id="bannerVerifyOverlay" class="banner-verify-overlay hidden" aria-hidden="true">
