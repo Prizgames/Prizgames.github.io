@@ -72,6 +72,8 @@ const state = {
   communityPoolInterval: null,
   shortenerTaskInterval: null,
   shortenerTaskAvailableAt: {},
+  shortenerTaskStatusLoaded: false,
+  shortenerTaskStatusError: '',
   shortenerRewardProcessing: false,
   supportRefreshPromise: null
 };
@@ -603,13 +605,24 @@ function renderConfig() {
   const c = state.config;
   if (!c) return;
   const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-  setText('dashRewardAd', c.rewardAd || 4);
+  const adRewardEnabled = c.adRewardEnabled === true;
+  const adRewardValue = adRewardEnabled ? (c.rewardAd || 4) : '—';
+  setText('dashRewardAd', adRewardValue);
   setText('dashRewardHourly', c.rewardHourly || 5);
   setText('dashRewardDaily', c.rewardDailyMission || 8);
-  setText('earnRewardAd', c.rewardAd || 4);
+  setText('earnRewardAd', adRewardValue);
   setText('earnRewardHourly', c.rewardHourly || 5);
   setText('earnRewardDaily', c.rewardDailyMission || 30);
   setText('earnRewardStreak', c.rewardStreakMission || 12);
+  const adButton = $('#watchAdBtn');
+  if (adButton) {
+    adButton.disabled = !adRewardEnabled;
+    adButton.querySelector('.btn-text').textContent = adRewardEnabled ? 'Ver anuncio' : 'Recompensa pausada';
+  }
+  const adMessage = $('#adCooldownMsg');
+  if (adMessage && !adRewardEnabled) {
+    adMessage.textContent = 'La recompensa de video está pausada hasta que el proveedor confirme la finalización al servidor.';
+  }
   Object.keys(c.shortenerTasks || {}).forEach(tier => {
     const id = 'shortenerTask' + tier.charAt(0).toUpperCase() + tier.slice(1) + 'Credits';
     setText(id, c.shortenerTasks[tier].credits);
@@ -650,6 +663,12 @@ function renderShortenerTaskUI() {
       status.textContent = link ? 'Usa un enlace HTTPS de Cuty.io.' : 'Configura el enlace de Cuty.io.';
       return;
     }
+    if (!state.shortenerTaskStatusLoaded) {
+      button.disabled = true;
+      button.textContent = 'Comprobando disponibilidad...';
+      status.textContent = state.shortenerTaskStatusError || 'Consultando el tiempo de espera al servidor.';
+      return;
+    }
     if (remainingMs > 0) {
       button.disabled = true;
       button.textContent = 'Disponible en ' + formatCountdown(remainingMs);
@@ -678,6 +697,9 @@ function startShortenerTask(tier) {
 
 async function refreshShortenerTaskStatus() {
   if (!state.token) return;
+  state.shortenerTaskStatusLoaded = false;
+  state.shortenerTaskStatusError = '';
+  renderShortenerTaskUI();
   try {
     const res = await api('getShortenerTaskStatus', {});
     if (!res.ok) throw new Error(res.error || 'No se pudo cargar el tiempo de espera.');
@@ -686,13 +708,12 @@ async function refreshShortenerTaskStatus() {
       const task = res.tasks && res.tasks[tier];
       state.shortenerTaskAvailableAt[tier] = now + Math.max(0, Number(task && task.remainingMs || 0));
     });
+    state.shortenerTaskStatusLoaded = true;
     renderShortenerTaskUI();
   } catch (err) {
     console.warn('shortener task status error', err);
-    SHORTENER_TASK_TIERS.forEach(tier => {
-      const status = $('#shortenerTask' + tier.charAt(0).toUpperCase() + tier.slice(1) + 'Status');
-      if (status) status.textContent = 'No se pudo comprobar el tiempo de espera.';
-    });
+    state.shortenerTaskStatusError = 'No se pudo comprobar el tiempo de espera.';
+    renderShortenerTaskUI();
   }
 }
 
@@ -992,7 +1013,11 @@ function resetAdUI() {
   if (idle) idle.classList.remove('hidden');
   if (running) running.classList.add('hidden');
   const btn = $('#watchAdBtn');
-  if (btn) { btn.disabled = false; btn.querySelector('.btn-text').textContent = 'Ver anuncio'; }
+  const adRewardEnabled = state.config && state.config.adRewardEnabled === true;
+  if (btn) {
+    btn.disabled = !adRewardEnabled;
+    btn.querySelector('.btn-text').textContent = adRewardEnabled ? 'Ver anuncio' : 'Recompensa pausada';
+  }
   const hint = $('#adRunningHint');
   if (hint) hint.textContent = 'Completa el anuncio para reclamar.';
   destroyIma();
@@ -1054,6 +1079,11 @@ function startAdBlockMonitor() {
 }
 
 async function startAdFlow() {
+  if (!state.config || state.config.adRewardEnabled !== true) {
+    const msg = $('#adCooldownMsg');
+    if (msg) msg.textContent = 'La recompensa de video está pausada hasta que el proveedor confirme la finalización al servidor.';
+    return;
+  }
   if (adBlockDetected) { toast('Desactiva el bloqueador de anuncios para continuar.', 'error'); showAdblockOverlay(true); return; }
   if (state.adRunning) return;
   const msg = $('#adCooldownMsg');

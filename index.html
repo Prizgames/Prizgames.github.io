@@ -103,7 +103,7 @@
           </div>
           <div class="perk">
             <span class="perk-icon">🎁</span>
-            <div><strong>+45 créditos</strong><small>Por registrarte con referido</small></div>
+            <div><strong>+45 créditos</strong><small>Por registrarte con referido; no transferibles</small></div>
           </div>
         </div>
         <p class="auth-note">
@@ -193,7 +193,7 @@
             <p class="field-hint">Debe comenzar con una letra y tener al menos 6 caracteres. La contraseña se guarda exactamente como la escribes, incluidos ceros al final.</p>
           </div>
           <div class="form-group">
-            <label class="label" for="regReferral">Código de referido <span class="muted">(opcional, +45 créditos)</span></label>
+            <label class="label" for="regReferral">Código de referido <span class="muted">(opcional, +45 créditos no transferibles)</span></label>
             <div class="input-wrap">
               <span class="input-icon">🎟</span>
               <input class="input" type="text" id="regReferral" name="referral" placeholder="Ej: ABCD1234" maxlength="20" />
@@ -439,7 +439,7 @@
                   <div class="qei-icon">📺</div>
                   <div class="qei-body">
                     <strong>Ver anuncio</strong>
-                    <small>+<span id="dashRewardAd">4</span> créditos por anuncio</small>
+                    <small><span id="dashRewardAd">—</span> créditos por anuncio</small>
                   </div>
                   <button class="btn btn-sm btn-primary" data-view-goto="earn">Ir</button>
                 </div>
@@ -523,9 +523,9 @@
                 <span class="earn-badge">Video</span>
               </div>
               <h4 class="earn-card-title">Ver anuncio</h4>
-              <p class="earn-card-desc">Mira un anuncio de video completo y recibe créditos al instante.</p>
+              <p class="earn-card-desc">La recompensa está pausada hasta que el proveedor pueda confirmar al servidor que el anuncio terminó.</p>
               <div class="earn-reward">
-                <span class="earn-reward-amount">+<span id="earnRewardAd">4</span></span>
+                <span class="earn-reward-amount"><span id="earnRewardAd">—</span></span>
                 <span class="earn-reward-label">créditos</span>
               </div>
               <div class="ad-sim" id="adSim">
@@ -544,11 +544,11 @@
                   </div>
                 </div>
               </div>
-              <button class="btn btn-primary btn-full" id="watchAdBtn">
-                <span class="btn-text">Ver anuncio</span>
+              <button class="btn btn-primary btn-full" id="watchAdBtn" disabled>
+                <span class="btn-text">Recompensa pausada</span>
                 <span class="btn-spinner"></span>
               </button>
-              <p class="earn-cooldown" id="adCooldownMsg"></p>
+              <p class="earn-cooldown" id="adCooldownMsg">La recompensa de video está pausada hasta que el proveedor confirme la finalización al servidor.</p>
             </div>
 
             <!-- Hourly bonus / banner ad -->
@@ -882,7 +882,7 @@
             <div>
               <p class="eyebrow"><span class="eyebrow-line"></span>SISTEMA DE REFERIDOS</p>
               <h3 class="section-title">Invita y gana de por vida</h3>
-              <p class="section-sub">Comparte tu código. Tu invitado recibe <strong>+45 créditos</strong> al registrarse y tú ganas el <strong class="accent">3% de por vida</strong> de cada crédito que genere.</p>
+              <p class="section-sub">Comparte tu código. Tu invitado recibe <strong>+45 créditos no transferibles</strong> al registrarse y tú ganas el <strong class="accent">3% de por vida</strong> de cada crédito que genere.</p>
             </div>
           </div>
 
@@ -946,7 +946,7 @@
             <div>
               <h4 class="info-panel-title">Reglas del sistema de referidos</h4>
               <ul class="info-list">
-                <li>El bono de <strong>+45 créditos</strong> se aplica una sola vez al nuevo usuario cuando se registra con un código válido.</li>
+                <li>El bono de <strong>+45 créditos</strong> se aplica una sola vez al nuevo usuario cuando se registra con un código válido y no se puede regalar ni transferir a otra cuenta.</li>
                 <li>La comisión del <strong>3%</strong> se calcula sobre los créditos que tu referido gane por <strong>anuncios, bonus horario y misiones</strong>; las fracciones se acumulan hasta completar un crédito.</li>
                 <li>La comisión es <strong>de por vida</strong> mientras ambas cuentas existan y estén activas.</li>
                 <li>No se permite auto-referirse ni crear cuentas falsas. El administrador puede ajustar saldos en caso de abuso.</li>
