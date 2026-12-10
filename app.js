@@ -642,8 +642,8 @@ function defaultPackages() {
     { id: 'rbx100', amount: 100, credits: 8518, label: '100 Robux' },
     { id: 'rbx200', amount: 200, credits: 16224, label: '200 Robux' },
     { id: 'rbx400', amount: 400, credits: 30420,label: '400 Robux' },
-    { id: 'mc1720', game: 'Minecraft', amount: 1720, credits: 61830, label: '1,720 Minecoins', icon: 'https://cdn2.steamgriddb.com/icon/bf6423635e56a99e9df17852c6bfadca/32/512x512.png' },
-    { id: 'mc3500', game: 'Minecraft', amount: 3500, credits: 123660, label: '3,500 Minecoins', icon: 'https://cdn2.steamgriddb.com/icon/bf6423635e56a99e9df17852c6bfadca/32/512x512.png' }
+    { id: 'mc1720', game: 'Minecraft', amount: 1720, credits: 61830, label: '1,720 Minecoins', icon: 'icon-canj/512x512.png' },
+    { id: 'mc3500', game: 'Minecraft', amount: 3500, credits: 123660, label: '3,500 Minecoins', icon: 'icon-canj/512x512.png' }
   ];
 }
 /* ====== AUTH HANDLERS ====== */
@@ -1561,7 +1561,9 @@ function renderPackages() {
         : (pkg.amount === 80 ? '<span class="package-tag">Recomendado</span>' : '');
       const icon = pkg.icon
         ? `<img src="${escapeHtml(pkg.icon)}" alt="${escapeHtml(pkg.game || 'Juego')}" loading="lazy" />`
-        : '<img src="icon-canj/icon.png" alt="Roblox" loading="lazy" />';
+        : game === 'Minecraft'
+          ? '<img src="icon-canj/512x512.png" alt="Minecraft" loading="lazy" />'
+          : '<img src="icon-canj/icon.png" alt="Roblox" loading="lazy" />';
       const unit = pkg.unit || (game === 'Minecraft' ? 'Minecoins' : 'Robux');
       return `
         <div class="package-card glass ${featured ? 'featured' : ''}">
