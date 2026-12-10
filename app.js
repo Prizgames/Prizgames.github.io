@@ -641,7 +641,9 @@ function defaultPackages() {
     { id: 'rbx80',  amount: 80,  credits: 6896, label: '80 Robux' },
     { id: 'rbx100', amount: 100, credits: 8518, label: '100 Robux' },
     { id: 'rbx200', amount: 200, credits: 16224, label: '200 Robux' },
-    { id: 'rbx400', amount: 400, credits: 30420,label: '400 Robux' }
+    { id: 'rbx400', amount: 400, credits: 30420,label: '400 Robux' },
+    { id: 'mc1720', game: 'Minecraft', amount: 1720, credits: 61830, label: '1,720 Minecoins', icon: 'https://cdn2.steamgriddb.com/icon/bf6423635e56a99e9df17852c6bfadca/32/512x512.png' },
+    { id: 'mc3500', game: 'Minecraft', amount: 3500, credits: 123660, label: '3,500 Minecoins', icon: 'https://cdn2.steamgriddb.com/icon/bf6423635e56a99e9df17852c6bfadca/32/512x512.png' }
   ];
 }
 /* ====== AUTH HANDLERS ====== */
@@ -1546,31 +1548,40 @@ function getPackages() {
 }
 
 function renderPackages() {
-  const grid = $('#packagesGrid');
-  if (!grid) return;
   const pkgs = getPackages();
-  const userCredits = Number(state.user.credits || 0);
-  grid.innerHTML = pkgs.map((p, idx) => {
-    const canAfford = userCredits >= Number(p.credits);
-    const featured = p.amount === 80 || p.amount === 100;
-    const tag = p.amount === 100 ? '<span class="package-tag">Popular</span>' : (p.amount === 80 ? '<span class="package-tag">Recomendado</span>' : '');
-    return `
-      <div class="package-card glass ${featured ? 'featured' : ''}">
-        ${tag}
-        <div class="package-icon">◈</div>
-        <div class="package-game">Roblox</div>
-        <div class="package-amount">${escapeHtml(String(p.amount))}<span>Robux</span></div>
-        <div class="package-price">${formatNumber(p.credits)} créditos</div>
-        <button class="btn ${canAfford ? 'btn-primary' : 'btn-ghost'} btn-full" data-redeem-id="${escapeHtml(p.id)}" ${canAfford ? '' : ''}>
-          ${canAfford ? 'Canjear' : 'Ver canje'}
-        </button>
-        <p class="package-note">${canAfford ? 'Saldo suficiente' : `Te faltan ${formatNumber(Number(p.credits) - userCredits)} créditos`}</p>
-      </div>
-    `;
-  }).join('');
+  const userCredits = Number(state.user && state.user.credits || 0);
+  const renderGroup = (gridId, game) => {
+    const grid = document.getElementById(gridId);
+    if (!grid) return;
+    grid.innerHTML = pkgs.filter(pkg => (pkg.game || 'Roblox') === game).map(pkg => {
+      const canAfford = userCredits >= Number(pkg.credits);
+      const featured = game === 'Roblox' && (pkg.amount === 80 || pkg.amount === 100);
+      const tag = pkg.amount === 100
+        ? '<span class="package-tag">Popular</span>'
+        : (pkg.amount === 80 ? '<span class="package-tag">Recomendado</span>' : '');
+      const icon = pkg.icon
+        ? `<img src="${escapeHtml(pkg.icon)}" alt="${escapeHtml(pkg.game || 'Juego')}" loading="lazy" />`
+        : '<img src="icon-canj/icon.png" alt="Roblox" loading="lazy" />';
+      const unit = pkg.unit || (game === 'Minecraft' ? 'Minecoins' : 'Robux');
+      return `
+        <div class="package-card glass ${featured ? 'featured' : ''}">
+          ${tag}
+          <div class="package-icon">${icon}</div>
+          <div class="package-game">${escapeHtml(game)}</div>
+          <div class="package-amount">${escapeHtml(String(pkg.amount))} <span>${escapeHtml(String(unit))}</span></div>
+          <div class="package-price">${formatNumber(pkg.credits)} créditos</div>
+          <button class="btn ${canAfford ? 'btn-primary' : 'btn-ghost'} btn-full" data-redeem-id="${escapeHtml(pkg.id)}">
+            ${canAfford ? 'Canjear' : 'Ver canje'}
+          </button>
+          <p class="package-note">${canAfford ? 'Saldo suficiente' : `Te faltan ${formatNumber(Number(pkg.credits) - userCredits)} créditos`}</p>
+        </div>
+      `;
+    }).join('');
+  };
+  renderGroup('packagesGrid', 'Roblox');
+  renderGroup('minecraftPackagesGrid', 'Minecraft');
 
-  // bind
-  $$('#packagesGrid [data-redeem-id]').forEach(btn => {
+  $$('[data-redeem-id]').forEach(btn => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-redeem-id');
       const pkg = getPackages().find(x => x.id === id);
@@ -1583,7 +1594,9 @@ function renderPackages() {
 function openRedeemModal(pkg) {
   state.pendingRedeemPackage = pkg;
   $('#redeemPackageId').value = pkg.id;
-  $('#redeemPkgLabel').textContent = `${pkg.game || 'Roblox'} - ${pkg.label || (pkg.amount + ' Robux')}`;
+  const packageLabel = pkg.label || (pkg.amount + ' ' + (pkg.game === 'Minecraft' ? 'Minecoins' : 'Robux'));
+  $('#redeemModalTitle').textContent = `Canjear ${packageLabel}`;
+  $('#redeemPkgLabel').textContent = `${pkg.game || 'Roblox'} - ${packageLabel}`;
   $('#redeemPkgCost').textContent = `${formatNumber(pkg.credits)} créditos`;
   $('#redeemUserBalance').textContent = `${formatNumber(state.user.credits || 0)} créditos`;
   $('#redeemError').textContent = '';
@@ -2526,6 +2539,13 @@ function wireEvents() {
     const expanded = robloxStoreToggle.getAttribute('aria-expanded') === 'true';
     robloxStoreToggle.setAttribute('aria-expanded', String(!expanded));
     robloxRedeemOptions.classList.toggle('hidden', expanded);
+  });
+  const minecraftStoreToggle = $('#minecraftStoreToggle');
+  const minecraftRedeemOptions = $('#minecraftRedeemOptions');
+  minecraftStoreToggle.addEventListener('click', () => {
+    const expanded = minecraftStoreToggle.getAttribute('aria-expanded') === 'true';
+    minecraftStoreToggle.setAttribute('aria-expanded', String(!expanded));
+    minecraftRedeemOptions.classList.toggle('hidden', expanded);
   });
 
   // Logout
