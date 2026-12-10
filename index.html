@@ -121,10 +121,10 @@
         <!-- LOGIN FORM -->
         <form id="loginForm" class="auth-form" autocomplete="on" novalidate>
           <div class="form-group">
-            <label class="label" for="loginEmail">Correo electrónico o nombre de usuario</label>
+            <label class="label" for="loginUsername">Nombre de usuario</label>
             <div class="input-wrap">
-              <span class="input-icon">✉</span>
-              <input class="input" type="text" id="loginEmail" name="identifier" placeholder="tu@correo.com o Juan" required autocomplete="username" autocapitalize="off" spellcheck="false" />
+              <span class="input-icon">👤</span>
+              <input class="input" type="text" id="loginUsername" name="username" placeholder="Tu nombre de usuario" required autocomplete="username" autocapitalize="off" spellcheck="false" />
             </div>
           </div>
           <div class="form-group">
@@ -141,6 +141,37 @@
             <span class="btn-spinner"></span>
           </button>
           <p class="auth-switch">¿No tienes cuenta <button type="button" class="link-btn" data-switch-auth="register">Regístrate</button></p>
+          <p class="auth-switch"><button type="button" class="link-btn" id="openRecoveryBtn">¿Olvidaste tu contraseña?</button></p>
+        </form>
+
+        <form id="recoveryForm" class="auth-form hidden" autocomplete="off" novalidate>
+          <p class="panel-eyebrow">RECUPERACIÓN DE CUENTA</p>
+          <h2 class="panel-title">Restablece tu contraseña</h2>
+          <p class="field-hint">Escribe tu nombre de usuario o el correo verificado de la cuenta. Si no aparece el mensaje, revisa la carpeta de spam.</p>
+          <div class="form-group">
+            <label class="label" for="recoveryIdentifier">Nombre de usuario o correo</label>
+            <div class="input-wrap">
+              <span class="input-icon">✉</span>
+              <input class="input" type="text" id="recoveryIdentifier" autocomplete="username" required maxlength="254" />
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-full" id="requestRecoveryCodeBtn">Enviar código de verificación</button>
+          <p class="field-hint" id="recoveryStatus" role="status"></p>
+          <div class="form-group" style="margin-top:16px;">
+            <label class="label" for="recoveryCode">Código de verificación</label>
+            <input class="input" type="text" id="recoveryCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código de 6 dígitos" />
+          </div>
+          <div class="form-group">
+            <label class="label" for="recoveryPassword">Nueva contraseña</label>
+            <div class="input-wrap">
+              <span class="input-icon">🔒</span>
+              <input class="input" type="password" id="recoveryPassword" autocomplete="new-password" minlength="6" placeholder="Empieza con una letra · mínimo 6" />
+              <button type="button" class="toggle-pass" data-toggle-pass="recoveryPassword" aria-label="Mostrar contraseña">👁</button>
+            </div>
+          </div>
+          <p class="form-error" id="recoveryError" role="alert"></p>
+          <button type="submit" class="btn btn-primary btn-full" id="resetPasswordBtn">Cambiar contraseña</button>
+          <p class="auth-switch"><button type="button" class="link-btn" id="backToLoginBtn">Volver a iniciar sesión</button></p>
         </form>
 
         <!-- REGISTER FORM -->
@@ -150,13 +181,6 @@
             <div class="input-wrap">
               <span class="input-icon">👤</span>
               <input class="input" type="text" id="regUsername" name="username" placeholder="Ej: PlayerOne" required maxlength="24" autocomplete="username" />
-            </div>
-          </div>
-          <div class="form-group">
-            <label class="label" for="regEmail">Correo electrónico</label>
-            <div class="input-wrap">
-              <span class="input-icon">✉</span>
-              <input class="input" type="email" id="regEmail" name="email" placeholder="tu@correo.com" required autocomplete="email" />
             </div>
           </div>
           <div class="form-group">
@@ -901,7 +925,7 @@
                 <div class="profile-avatar-badge">Jugador</div>
               </div>
               <h4 class="profile-name" id="profileUsername">Usuario</h4>
-              <p class="profile-email" id="profileEmail">correo@ejemplo.com</p>
+              <p class="profile-email" id="profileEmail">Correo de recuperación sin configurar</p>
               <div class="profile-meta">
                 <div class="profile-meta-row">
                   <span class="pm-label">ID de usuario</span>
@@ -967,6 +991,27 @@
                   </div>
                 </div>
               </div>
+              <form id="profileEmailForm" class="profile-email-form" novalidate>
+                <div class="panel-header">
+                  <div>
+                    <p class="panel-eyebrow">RECUPERACIÓN DE CUENTA</p>
+                    <h3 class="panel-title">Correo de recuperación</h3>
+                  </div>
+                </div>
+                <p class="field-hint">Añade y verifica un correo para poder recuperar tu cuenta. Te enviaremos un código; si no llega, revisa spam.</p>
+                <div class="form-group">
+                  <label class="label" for="profileRecoveryEmail">Correo electrónico</label>
+                  <input class="input" type="email" id="profileRecoveryEmail" autocomplete="email" placeholder="tu@correo.com" required />
+                </div>
+                <button class="btn btn-ghost" type="button" id="sendProfileEmailCodeBtn">Enviar código</button>
+                <p class="field-hint" id="profileEmailStatus" role="status"></p>
+                <div class="form-group" style="margin-top:14px;">
+                  <label class="label" for="profileEmailCode">Código de verificación</label>
+                  <input class="input" type="text" id="profileEmailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código de 6 dígitos" />
+                </div>
+                <p class="form-error" id="profileEmailError" role="alert"></p>
+                <button class="btn btn-primary" type="submit" id="verifyProfileEmailBtn">Verificar y guardar correo</button>
+              </form>
               <div class="profile-actions">
                 <button class="btn btn-ghost" id="refreshProfileBtn">Actualizar datos</button>
                 <button class="btn btn-danger-soft" id="logoutBtn2">Cerrar sesión</button>

@@ -1450,6 +1450,9 @@ html[data-theme="light"] .pib { border-bottom-color: #e8eef5; }
 .pib.warn strong { color: #ffd27a; }
 html[data-theme="light"] .pib.warn strong { color: #a06800; }
 .profile-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.profile-email-form { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+.profile-email-form .panel-header { margin-bottom: 10px; }
+.profile-email-form .field-hint { margin-bottom: 14px; }
 /* ========== MODALS ========== */
 .modal {
   position: fixed;

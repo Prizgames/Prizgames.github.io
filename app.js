@@ -488,11 +488,15 @@ function showApp() {
 
 function switchAuthTab(tab) {
   const isLogin = tab === 'login';
+  const isRegister = tab === 'register';
   $$('.auth-tab').forEach(b => b.classList.toggle('active', b.dataset.authTab === tab));
   $('#loginForm').classList.toggle('hidden', !isLogin);
-  $('#registerForm').classList.toggle('hidden', isLogin);
+  $('#registerForm').classList.toggle('hidden', !isRegister);
+  $('#recoveryForm').classList.toggle('hidden', tab !== 'recover');
   $('#loginError').textContent = '';
   $('#registerError').textContent = '';
+  $('#recoveryError').textContent = '';
+  $('#recoveryStatus').textContent = '';
 }
 
 function initAuthUI() {
@@ -502,6 +506,11 @@ function initAuthUI() {
   $$('.link-btn[data-switch-auth]').forEach(btn => {
     btn.addEventListener('click', () => switchAuthTab(btn.dataset.switchAuth));
   });
+  $('#openRecoveryBtn').addEventListener('click', () => {
+    $('#recoveryIdentifier').value = $('#loginUsername').value.trim();
+    switchAuthTab('recover');
+  });
+  $('#backToLoginBtn').addEventListener('click', () => switchAuthTab('login'));
 
   // password toggles
   $$('.toggle-pass').forEach(btn => {
@@ -537,7 +546,11 @@ function renderUser() {
   $('#headerAvatar').src = u.avatar || 'ft-perfils/avatar1.svg';
   $('#profileAvatar').src = u.avatar || 'ft-perfils/avatar1.svg';
   $('#profileUsername').textContent = u.username || '-';
-  $('#profileEmail').textContent = u.email || '-';
+  $('#profileEmail').textContent = u.email
+    ? `${u.email} · ${u.emailVerified ? 'verificado' : 'sin verificar'}`
+    : 'Correo de recuperación sin configurar';
+  const recoveryEmail = $('#profileRecoveryEmail');
+  if (recoveryEmail && document.activeElement !== recoveryEmail) recoveryEmail.value = u.email || '';
   $('#profileId').textContent = u.id || '-';
   $('#profileRefCode').textContent = u.referralCode || '-';
   $('#profileRefCount').textContent = formatNumber(u.totalReferrals || 0);
@@ -636,14 +649,14 @@ async function handleLogin(e) {
   e.preventDefault();
   const errEl = $('#loginError');
   errEl.textContent = '';
-  const identifier = $('#loginEmail').value.trim();
+  const username = $('#loginUsername').value.trim();
   const password = $('#loginPassword').value;
-  if (!identifier || !password) { errEl.textContent = 'Completa correo o nombre de usuario y contraseña.'; return; }
+  if (!username || !password) { errEl.textContent = 'Completa tu nombre de usuario y contraseña.'; return; }
 
   const btn = $('#loginBtn');
   setBtnLoading(btn, true);
   try {
-    const res = await api('login', { identifier, email: identifier, password, deviceId: getOrCreateDeviceId() });
+    const res = await api('login', { username, password, deviceId: getOrCreateDeviceId() });
     if (!res.ok) { errEl.textContent = res.error || 'No se pudo iniciar sesión.'; return; }
     saveSession(res.token, res.user);
     toast('¡Bienvenido de vuelta!', 'success');
@@ -661,13 +674,11 @@ async function handleRegister(e) {
   const errEl = $('#registerError');
   errEl.textContent = '';
   const username = $('#regUsername').value.trim();
-  const email = $('#regEmail').value.trim();
   const password = $('#regPassword').value;
   const referralCode = $('#regReferral').value.trim();
   const avatar = (document.querySelector('input[name="avatar"]:checked') || {}).value || 'ft-perfils/avatar1.svg';
 
   if (username.length < 3) { errEl.textContent = 'El nombre de usuario debe tener al menos 3 caracteres.'; return; }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { errEl.textContent = 'Ingresa un correo válido.'; return; }
   if (password.length < 6 || !/^[A-Za-zÀ-ÖØ-öø-ÿ]/.test(password)) {
     errEl.textContent = 'La contraseña debe tener al menos 6 caracteres y comenzar con una letra.';
     return;
@@ -676,7 +687,7 @@ async function handleRegister(e) {
   const btn = $('#registerBtn');
   setBtnLoading(btn, true);
   try {
-    const res = await api('register', { username, email, password, referralCode, avatar, deviceId: getOrCreateDeviceId() });
+    const res = await api('register', { username, password, referralCode, avatar, deviceId: getOrCreateDeviceId() });
     if (!res.ok) { errEl.textContent = res.error || 'No se pudo crear la cuenta.'; return; }
     saveSession(res.token, res.user);
     toast(res.message || 'Cuenta creada con éxito.', 'success');
@@ -686,6 +697,104 @@ async function handleRegister(e) {
     errEl.textContent = err.message || 'Error de conexión.';
   } finally {
     setBtnLoading(btn, false);
+  }
+}
+
+async function handleRequestPasswordReset() {
+  const identifier = $('#recoveryIdentifier').value.trim();
+  const error = $('#recoveryError');
+  const status = $('#recoveryStatus');
+  const button = $('#requestRecoveryCodeBtn');
+  error.textContent = '';
+  status.textContent = '';
+  if (!identifier) { error.textContent = 'Ingresa tu nombre de usuario o correo.'; return; }
+  setBtnLoading(button, true);
+  try {
+    const res = await api('requestPasswordReset', { identifier });
+    if (!res.ok) throw new Error(res.error || 'No se pudo solicitar el código.');
+    status.textContent = res.message || 'Enviamos un código al correo verificado de la cuenta. Revisa también spam.';
+  } catch (err) {
+    error.textContent = err.message || 'Error de conexión.';
+  } finally {
+    setBtnLoading(button, false);
+  }
+}
+
+async function handlePasswordReset(event) {
+  event.preventDefault();
+  const identifier = $('#recoveryIdentifier').value.trim();
+  const code = $('#recoveryCode').value.trim();
+  const password = $('#recoveryPassword').value;
+  const error = $('#recoveryError');
+  const status = $('#recoveryStatus');
+  const button = $('#resetPasswordBtn');
+  error.textContent = '';
+  status.textContent = '';
+  if (!identifier || !/^\d{6}$/.test(code)) { error.textContent = 'Ingresa tu nombre de usuario o correo y el código de 6 dígitos.'; return; }
+  if (password.length < 6 || !/^[A-Za-zÀ-ÖØ-öø-ÿ]/.test(password)) {
+    error.textContent = 'La contraseña debe tener al menos 6 caracteres y comenzar con una letra.';
+    return;
+  }
+  setBtnLoading(button, true);
+  try {
+    const res = await api('resetPassword', { identifier, code, password });
+    if (!res.ok) throw new Error(res.error || 'No se pudo cambiar la contraseña.');
+    $('#loginUsername').value = res.username || identifier;
+    $('#loginPassword').value = '';
+    $('#recoveryCode').value = '';
+    $('#recoveryPassword').value = '';
+    switchAuthTab('login');
+    toast(res.message || 'Contraseña actualizada. Ya puedes iniciar sesión.', 'success');
+  } catch (err) {
+    error.textContent = err.message || 'Error de conexión.';
+  } finally {
+    setBtnLoading(button, false);
+  }
+}
+
+async function handleSendProfileEmailCode() {
+  const email = $('#profileRecoveryEmail').value.trim();
+  const error = $('#profileEmailError');
+  const status = $('#profileEmailStatus');
+  const button = $('#sendProfileEmailCodeBtn');
+  error.textContent = '';
+  status.textContent = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { error.textContent = 'Ingresa un correo electrónico válido.'; return; }
+  setBtnLoading(button, true);
+  try {
+    const res = await api('sendEmailVerification', { email });
+    if (!res.ok) throw new Error(res.error || 'No se pudo enviar el código.');
+    status.textContent = res.message || 'Código enviado. Revisa también spam.';
+  } catch (err) {
+    error.textContent = err.message || 'Error de conexión.';
+  } finally {
+    setBtnLoading(button, false);
+  }
+}
+
+async function handleVerifyProfileEmail(event) {
+  event.preventDefault();
+  const email = $('#profileRecoveryEmail').value.trim();
+  const code = $('#profileEmailCode').value.trim();
+  const error = $('#profileEmailError');
+  const status = $('#profileEmailStatus');
+  const button = $('#verifyProfileEmailBtn');
+  error.textContent = '';
+  status.textContent = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { error.textContent = 'Ingresa un correo electrónico válido.'; return; }
+  if (!/^\d{6}$/.test(code)) { error.textContent = 'Ingresa el código de 6 dígitos.'; return; }
+  setBtnLoading(button, true);
+  try {
+    const res = await api('verifyEmail', { email, code });
+    if (!res.ok) throw new Error(res.error || 'No se pudo verificar el correo.');
+    updateStoredUser({ ...state.user, email: res.user.email, emailVerified: res.user.emailVerified });
+    renderUser();
+    $('#profileEmailCode').value = '';
+    status.textContent = res.message || 'Correo verificado y guardado.';
+  } catch (err) {
+    error.textContent = err.message || 'Error de conexión.';
+  } finally {
+    setBtnLoading(button, false);
   }
 }
 
@@ -2406,6 +2515,10 @@ function wireEvents() {
   // Auth
   $('#loginForm').addEventListener('submit', handleLogin);
   $('#registerForm').addEventListener('submit', handleRegister);
+  $('#recoveryForm').addEventListener('submit', handlePasswordReset);
+  $('#requestRecoveryCodeBtn').addEventListener('click', handleRequestPasswordReset);
+  $('#profileEmailForm').addEventListener('submit', handleVerifyProfileEmail);
+  $('#sendProfileEmailCodeBtn').addEventListener('click', handleSendProfileEmailCode);
 
   const robloxStoreToggle = $('#robloxStoreToggle');
   const robloxRedeemOptions = $('#robloxRedeemOptions');
