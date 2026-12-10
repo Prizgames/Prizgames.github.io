@@ -242,6 +242,15 @@ async function api(action, payload = {}, cacheOptions = {}) {
     return cacheEntry.data;
   }
 
+  if (data && data.ok === false &&
+      String(data.error || '').toLowerCase().includes('baneada permanentemente') &&
+      state.token) {
+    const banMessage = String(data.error);
+    handleLogout(true);
+    const loginError = $('#loginError');
+    if (loginError) loginError.textContent = banMessage;
+  }
+
   const mayPersistCache = !USER_SCOPED_CACHE_ACTIONS.has(action) ||
     (cacheOwnerId && state.user && String(state.user.id || '') === cacheOwnerId);
   if (data && data.ok === true && cacheKey && mayPersistCache) writeApiCache(cacheKey, data);
@@ -620,8 +629,10 @@ function renderConfig() {
     adButton.querySelector('.btn-text').textContent = adRewardEnabled ? 'Ver anuncio' : 'Recompensa pausada';
   }
   const adMessage = $('#adCooldownMsg');
-  if (adMessage && !adRewardEnabled) {
-    adMessage.textContent = 'La recompensa de video está pausada hasta que el proveedor confirme la finalización al servidor.';
+  if (adMessage) {
+    adMessage.textContent = adRewardEnabled
+      ? 'Completa el anuncio para reclamar. Se aplica un tiempo mínimo de 30 segundos entre recompensas.'
+      : 'La recompensa de video está desactivada por configuración.';
   }
   Object.keys(c.shortenerTasks || {}).forEach(tier => {
     const id = 'shortenerTask' + tier.charAt(0).toUpperCase() + tier.slice(1) + 'Credits';
@@ -1081,7 +1092,7 @@ function startAdBlockMonitor() {
 async function startAdFlow() {
   if (!state.config || state.config.adRewardEnabled !== true) {
     const msg = $('#adCooldownMsg');
-    if (msg) msg.textContent = 'La recompensa de video está pausada hasta que el proveedor confirme la finalización al servidor.';
+    if (msg) msg.textContent = 'La recompensa de video está desactivada por configuración.';
     return;
   }
   if (adBlockDetected) { toast('Desactiva el bloqueador de anuncios para continuar.', 'error'); showAdblockOverlay(true); return; }
@@ -1251,11 +1262,28 @@ async function claimAdReward() {
 
 /* ====== BONUS HORARIO (BANNER AD) ====== */
 const BANNER_WAIT_SECONDS = 5;
+const BANNER_CLAIM_STORAGE_KEY = 'pg_pending_hourly_claim';
 let bannerScriptLoaded = false;
 let bannerScriptPromise = null;
 let bannerCountdownInterval = null;
 let bannerFlowState = { active: false, rewarding: false };
 let bannerRetryMode = 'claim';
+
+function getPendingBannerClaimId() {
+  let claimId = sessionStorage.getItem(BANNER_CLAIM_STORAGE_KEY);
+  if (!claimId) {
+    const randomId = window.crypto && typeof window.crypto.randomUUID === 'function'
+      ? window.crypto.randomUUID()
+      : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`;
+    claimId = 'banner_' + randomId.replace(/[^A-Za-z0-9_-]/g, '');
+    sessionStorage.setItem(BANNER_CLAIM_STORAGE_KEY, claimId);
+  }
+  return claimId;
+}
+
+function clearPendingBannerClaimId() {
+  sessionStorage.removeItem(BANNER_CLAIM_STORAGE_KEY);
+}
 
 function getHourlyNext() {
   const v = localStorage.getItem(STORAGE_KEYS.hourlyNext);
@@ -1368,6 +1396,7 @@ async function startBannerFlow() {
   const msg = $('#hourlyCooldownMsg');
   if (msg) msg.textContent = '';
   bannerFlowState = { active: true, rewarding: false };
+  getPendingBannerClaimId();
   bannerRetryMode = 'claim';
   openBannerVerification();
   const btn = $('#claimHourlyBtn');
@@ -1489,13 +1518,16 @@ async function awardHourlyBonus() {
   const retryBtn = $('#bannerVerifyRetryBtn');
   retryBtn.disabled = true;
   try {
-    const res = await api('claimHourly', {});
+    const res = await api('claimHourly', { claimId: getPendingBannerClaimId() });
     if (!res.ok) {
       if (res.cooldownRemainingMs) {
+        clearPendingBannerClaimId();
         setHourlyNext(Date.now() + Number(res.cooldownRemainingMs));
         closeBannerVerification();
         bannerFlowState = { active: false, rewarding: false };
         syncHourlyUI();
+        await refreshMe(true);
+        refreshMyHistory();
       } else {
         $('#bannerVerifyError').textContent = res.error || 'No se pudo acreditar el bonus.';
         $('#bannerVerifyStatus').textContent = 'No se pudo completar la verificación.';
@@ -1508,8 +1540,12 @@ async function awardHourlyBonus() {
       return;
     }
 
+    clearPendingBannerClaimId();
     toast(res.message || `+${res.credited} créditos`, 'success');
-    setHourlyNext(Date.now() + Number(res.nextClaimMs || 30 * 60 * 1000));
+    const nextClaimMs = Number.isFinite(Number(res.nextClaimMs))
+      ? Math.max(0, Number(res.nextClaimMs))
+      : 30 * 60 * 1000;
+    setHourlyNext(Date.now() + nextClaimMs);
     markBannerBonusWatchedToday();
     closeBannerVerification();
     bannerFlowState = { active: false, rewarding: false };
