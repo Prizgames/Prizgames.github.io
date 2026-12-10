@@ -764,7 +764,7 @@ async function handleSendProfileEmailCode() {
   try {
     const res = await api('sendEmailVerification', { email });
     if (!res.ok) throw new Error(res.error || 'No se pudo enviar el código.');
-    status.textContent = res.message || 'Código enviado. Revisa también spam.';
+    status.textContent = res.message || 'Google aceptó el envío. Revisa también spam y Promociones.';
   } catch (err) {
     error.textContent = err.message || 'Error de conexión.';
   } finally {
