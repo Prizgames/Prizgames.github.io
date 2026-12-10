@@ -28,12 +28,12 @@ const API_CACHE_TTL_MS = {
   getSupportMessages: 5 * 1000
 };
 const API_CACHE_INVALIDATIONS = {
-  register: ['getRankings'],
-  claimAd: ['getMyHistory', 'getRankings'],
-  claimHourly: ['getMyHistory', 'getRankings'],
-  claimDailyMission: ['getMyHistory', 'getRankings'],
+  register: ['getRankings', 'getCommunityPool'],
+  claimAd: ['getMyHistory', 'getRankings', 'getCommunityPool'],
+  claimHourly: ['getMyHistory', 'getRankings', 'getCommunityPool'],
+  claimDailyMission: ['getMyHistory', 'getRankings', 'getCommunityPool'],
   createRedeem: ['getMyHistory', 'getMyRedeems', 'getRecentRedeems', 'getRankings', 'getSupportMessages'],
-  sendGift: ['getMyHistory', 'getRankings'],
+  sendGift: ['getMyHistory', 'getRankings', 'getCommunityPool'],
   sendSupportMessage: ['getSupportMessages']
 };
 const USER_SCOPED_CACHE_ACTIONS = new Set(['getMyHistory', 'getMyRedeems', 'getSupportMessages']);
@@ -68,10 +68,12 @@ const state = {
   hourlyInterval: null,
   pendingRedeemPackage: null,
   supportInterval: null,
+  communityPoolInterval: null,
   supportRefreshPromise: null
 };
 let adBlockDetected = false;
 const SUPPORT_POLL_INTERVAL_MS = 15000;
+const COMMUNITY_POOL_POLL_INTERVAL_MS = 30000;
 let deferredInstallPrompt = null;
 let socialBarLoaded = false;
 
@@ -319,7 +321,12 @@ function showView(viewName) {
   if (name === 'support') startSupportPolling();
   else stopSupportPolling();
   // lazy load per view
-  if (name === 'dashboard') { refreshMyHistory(); refreshRecentRedeems(); }
+  if (name === 'dashboard') {
+    refreshMyHistory();
+    refreshRecentRedeems();
+    refreshCommunityPool();
+    startCommunityPoolPolling();
+  } else stopCommunityPoolPolling();
   if (name === 'shop') { refreshMyHistory(); refreshMyRedeems(); }
   if (name === 'rankings') { refreshRankings(); refreshRecentRedeems(true); }
   if (name === 'profile') { refreshMe(); }
@@ -476,6 +483,7 @@ function showAuth() {
   $('#authScreen').classList.remove('hidden');
   $('#appScreen').classList.add('hidden');
   stopAdTimer();
+  stopCommunityPoolPolling();
 }
 function showApp() {
   $('#authScreen').classList.add('hidden');
@@ -1779,6 +1787,46 @@ function renderRankReferrers(rows) {
     `;
   }).join('');
   fitRankingContent();
+}
+
+async function refreshCommunityPool() {
+  const progress = $('#communityPoolProgress');
+  if (!progress) return;
+  try {
+    const res = await api('getCommunityPool', {});
+    if (!res.ok || !res.communityPool) throw new Error(res.error || 'No se pudo cargar el progreso comunitario.');
+    const pool = res.communityPool;
+    const current = Number(pool.currentCredits || 0);
+    const target = Number(pool.targetCredits || 0);
+    const percent = Math.max(0, Math.min(100, Number(pool.progressPercent || 0)));
+    progress.setAttribute('aria-valuenow', String(percent));
+    $('#communityPoolProgressFill').style.width = percent + '%';
+    $('#communityPoolCurrent').textContent = current.toLocaleString('es-ES', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    $('#communityPoolTarget').textContent = formatNumber(target);
+    $('#communityPoolPercent').textContent = Math.floor(percent) + '%';
+    $('#communityPoolMessage').textContent = percent >= 100
+      ? '¡Meta alcanzada! El fondo se está repartiendo por igual entre los usuarios.'
+      : 'Se acumula el 5% de los créditos generados por todos los usuarios, tengan referido o no.';
+  } catch (err) {
+    console.warn('community pool error', err);
+    $('#communityPoolMessage').textContent = 'No se pudo actualizar el progreso. Inténtalo más tarde.';
+  }
+}
+
+function startCommunityPoolPolling() {
+  if (state.communityPoolInterval) return;
+  state.communityPoolInterval = window.setInterval(() => {
+    if (state.currentView === 'dashboard') refreshCommunityPool();
+  }, COMMUNITY_POOL_POLL_INTERVAL_MS);
+}
+
+function stopCommunityPoolPolling() {
+  if (!state.communityPoolInterval) return;
+  window.clearInterval(state.communityPoolInterval);
+  state.communityPoolInterval = null;
 }
 
 async function refreshRankings(forceRefresh = false) {
