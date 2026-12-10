@@ -631,7 +631,7 @@ function renderConfig() {
   const adMessage = $('#adCooldownMsg');
   if (adMessage) {
     adMessage.textContent = adRewardEnabled
-      ? 'Completa el anuncio para reclamar. Se aplica un tiempo mínimo de 30 segundos entre recompensas.'
+      ? 'Completa el anuncio para reclamar. Se aplica un tiempo mínimo de 1 minuto entre recompensas.'
       : 'La recompensa de video está desactivada por configuración.';
   }
   Object.keys(c.shortenerTasks || {}).forEach(tier => {
