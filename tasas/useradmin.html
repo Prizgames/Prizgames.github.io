@@ -138,6 +138,12 @@
     .admin-section > .grid-2 { margin-top: 0 !important; }
     .admin-sidebar-overlay { display: none; }
     body.admin-menu-open { overflow: hidden; }
+    .admin-news-list { display: grid; gap: 10px; }
+    .admin-news-item { padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,0.025); }
+    .admin-news-item strong { display: block; margin-bottom: 4px; }
+    .admin-news-item p { margin: 0; color: var(--text-muted); font-size: 0.82rem; line-height: 1.6; white-space: pre-line; }
+    .admin-news-date { display: block; margin-top: 8px; color: var(--text-muted); font-size: 0.7rem; }
+    .admin-section[data-admin-panel="news"] > .card + .card { margin-top: 20px !important; }
     /* Support admin */
     .support-admin-grid { display: grid; grid-template-columns: 320px minmax(0,1fr); gap: 18px; }
     .support-threads { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
@@ -153,6 +159,12 @@
     .as-msg.support { align-self:flex-end; background: rgba(0,240,255,0.1); border: 1px solid rgba(0,240,255,0.22); }
     .as-msg.user { align-self:flex-start; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); }
     .as-meta { font-size: 0.68rem; color: var(--text-muted); margin-bottom: 4px; }
+    .as-redeem-delivery { min-width: 230px; }
+    .as-redeem-delivery p { margin: 0 0 7px; }
+    .as-redeem-code { display: inline-block; padding: 7px 9px; border: 1px solid rgba(255,208,92,0.45); border-radius: 8px; background: rgba(255,208,92,0.16); color: #ffe083; font-weight: 800; overflow-wrap: anywhere; }
+    .as-redeem-copy { min-height: 34px; margin: 6px 0 8px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: rgba(0,240,255,0.08); color: var(--text); font: inherit; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
+    .as-redeem-delivery a { display: block; color: var(--accent); font-size: 0.78rem; font-weight: 700; }
+    .as-redeem-detail { color: var(--text-muted); font-size: 0.72rem; }
     .admin-support-compose { display:flex; gap:10px; }
     .admin-support-compose input { flex:1; }
     @media (max-width: 900px) {
@@ -228,6 +240,7 @@
             <button class="admin-nav-item" type="button" data-admin-section="redeems"><span>🎁</span>Canjes</button>
             <button class="admin-nav-item" type="button" data-admin-section="support"><span>💬</span>Soporte</button>
             <button class="admin-nav-item" type="button" data-admin-section="users"><span>👥</span>Usuarios</button>
+            <button class="admin-nav-item" type="button" data-admin-section="news"><span>✨</span>Novedades</button>
             <button class="admin-nav-item" type="button" data-admin-section="tools"><span>⚙</span>Herramientas</button>
           </nav>
           <div class="admin-sidebar-footer">
@@ -295,6 +308,23 @@
         <div class="card">
           <div class="card-header">
             <div>
+              <p class="eyebrow">Fondo comunitario</p>
+              <h3 style="font-size:1.1rem;font-weight:800;">Meta para repartir</h3>
+            </div>
+          </div>
+          <p class="sub">Al alcanzar la meta, el saldo acumulado se reparte en partes iguales entre todos los usuarios registrados, excepto la cuenta técnica del fondo.</p>
+          <div class="field" style="margin-top:14px;">
+            <label for="communityPoolTargetInput">Meta (créditos)</label>
+            <input id="communityPoolTargetInput" type="number" min="1" max="1000000000" step="1" value="10000" />
+          </div>
+          <p class="note" id="communityPoolAdminStatus">Fondo acumulado: 0,00 créditos.</p>
+          <button class="btn btn-primary" id="saveCommunityPoolTargetBtn" type="button">Guardar meta</button>
+          <p class="msg" id="communityPoolAdminMsg"></p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
               <p class="eyebrow">Mantenimiento</p>
               <h3 style="font-size:1.1rem;font-weight:800;">Cuentas inactivas (+30 días)</h3>
             </div>
@@ -308,6 +338,45 @@
         </div>
       </div>
 
+          </section>
+          <section class="admin-section hidden" data-admin-panel="news">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <p class="eyebrow">Comunicación</p>
+                  <h2 class="title" style="font-size:1.35rem;">Publicar una novedad</h2>
+                  <p class="sub">Comparte cambios, mejoras y avisos breves que los usuarios deben conocer.</p>
+                </div>
+              </div>
+              <form id="adminNewsForm">
+                <div class="field">
+                  <label for="adminNewsTitle">Título</label>
+                  <input id="adminNewsTitle" type="text" maxlength="80" placeholder="Ej: Mejoras en los canjes" required />
+                </div>
+                <div class="field">
+                  <label for="adminNewsSummary">Resumen</label>
+                  <textarea id="adminNewsSummary" maxlength="180" rows="3" placeholder="Explica el cambio en una o dos frases." required></textarea>
+                </div>
+                <div class="field">
+                  <label for="adminNewsDetails">Detalles adicionales (opcional)</label>
+                  <textarea id="adminNewsDetails" maxlength="1200" rows="4" placeholder="Añade solo la información importante para los usuarios."></textarea>
+                </div>
+                <button class="btn btn-primary" id="adminPublishNewsBtn" type="submit">Publicar novedad</button>
+                <p class="msg" id="adminNewsMsg" role="status"></p>
+              </form>
+            </div>
+            <div class="card" style="margin-top:20px;">
+              <div class="card-header">
+                <div>
+                  <p class="eyebrow">Publicadas</p>
+                  <h3 style="font-size:1.1rem;font-weight:800;">Novedades recientes</h3>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="refreshAdminNewsBtn" type="button">Actualizar</button>
+              </div>
+              <div id="adminNewsList" class="admin-news-list">
+                <p class="muted">Carga las novedades para ver las publicaciones recientes.</p>
+              </div>
+            </div>
           </section>
           <section class="admin-section hidden" data-admin-panel="redeems">
       <div class="card" style="margin-top:20px;">
@@ -439,6 +508,53 @@
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
     }
+    const REDEEM_DELIVERY_MESSAGE_PREFIX = '[[PG_REDEEM_DELIVERY_V1]]';
+
+    function renderSupportMessage(message) {
+      const raw = String(message || '');
+      if (!raw.startsWith(REDEEM_DELIVERY_MESSAGE_PREFIX)) {
+        return esc(raw).replace(/\r?\n/g, '<br>');
+      }
+      try {
+        const delivery = JSON.parse(raw.slice(REDEEM_DELIVERY_MESSAGE_PREFIX.length));
+        if (!delivery || typeof delivery.package !== 'string' || typeof delivery.code !== 'string' ||
+            typeof delivery.redeemId !== 'string') throw new Error('Invalid redeem delivery message');
+        const redeemLink = delivery.redeemUrl === 'https://www.roblox.com/es/redeem'
+          ? '<a href="https://www.roblox.com/es/redeem" target="_blank" rel="noopener noreferrer">Abrir Roblox para canjear</a><p class="as-redeem-detail">Inicia sesión en Roblox para canjearlo.</p>'
+          : '<p class="as-redeem-detail">Sigue las instrucciones oficiales de la plataforma correspondiente para canjearlo.</p>';
+        return `
+          <div class="as-redeem-delivery">
+            <p><strong>Canje aprobado y entregado</strong></p>
+            <p class="as-redeem-detail">${esc(delivery.package)}</p>
+            <p><code class="as-redeem-code">${esc(delivery.code)}</code></p>
+            <button type="button" class="as-redeem-copy" data-copy-redeem-code="${esc(delivery.code)}">Copiar código</button>
+            ${redeemLink}
+            <p class="as-redeem-detail">ID de solicitud: ${esc(delivery.redeemId)}</p>
+          </div>
+        `;
+      } catch (err) {
+        console.warn('No se pudo interpretar el mensaje de entrega del canje.', err);
+        return esc(raw).replace(/\r?\n/g, '<br>');
+      }
+    }
+
+    async function copySupportRedeemCode(code) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(code);
+        return;
+      }
+      const field = document.createElement('textarea');
+      field.value = code;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      if (!copied) throw new Error('El navegador no permitió copiar el código.');
+    }
+
     function fmtNum(n){ return Number(n||0).toLocaleString('es-ES'); }
     function fmtDate(v){
       if(!v) return '-';
@@ -471,11 +587,58 @@
       el.className = 'msg ' + (type || '');
     }
 
+    async function loadAdminNews() {
+      const container = $('#adminNewsList');
+      if (!container) return;
+      container.innerHTML = '<p class="muted">Cargando novedades...</p>';
+      try {
+        const res = await api('getNews');
+        if (!res.ok) throw new Error(res.error || 'No se pudieron cargar las novedades.');
+        const items = res.news || [];
+        if (!items.length) {
+          container.innerHTML = '<p class="muted">Todavía no hay novedades publicadas.</p>';
+          return;
+        }
+        container.innerHTML = items.map(item => `
+          <article class="admin-news-item">
+            <strong>${esc(item.title)}</strong>
+            <p>${esc(item.summary)}${item.details ? '<br>' + esc(item.details) : ''}</p>
+            <time class="admin-news-date">${esc(fmtDate(item.publishedAt))}</time>
+          </article>
+        `).join('');
+      } catch (err) {
+        container.innerHTML = '<p class="muted">Error al cargar las novedades.</p>';
+        setMsg('adminNewsMsg', err.message || 'No se pudieron cargar las novedades.', 'error');
+      }
+    }
+
+    async function publishAdminNews(event) {
+      event.preventDefault();
+      const title = $('#adminNewsTitle').value.trim();
+      const summary = $('#adminNewsSummary').value.trim();
+      const details = $('#adminNewsDetails').value.trim();
+      const button = $('#adminPublishNewsBtn');
+      setMsg('adminNewsMsg', 'Publicando...', '');
+      button.disabled = true;
+      try {
+        const res = await api('adminPublishNews', { title, summary, details });
+        if (!res.ok) throw new Error(res.error || 'No se pudo publicar la novedad.');
+        $('#adminNewsForm').reset();
+        setMsg('adminNewsMsg', res.message || 'Novedad publicada.', 'ok');
+        await loadAdminNews();
+      } catch (err) {
+        setMsg('adminNewsMsg', err.message || 'No se pudo publicar la novedad.', 'error');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
     const ADMIN_SECTION_TITLES = {
       overview: 'Resumen',
       redeems: 'Solicitudes de canje',
       support: 'Chat de soporte',
       users: 'Usuarios',
+      news: 'Novedades',
       tools: 'Herramientas'
     };
 
@@ -530,7 +693,7 @@
         localStorage.setItem(STORAGE_API, API_URL);
         showApp();
         renderStats(res.stats);
-        await Promise.all([loadRedeems(), loadUsers(), loadSupportThreads()]);
+        await Promise.all([loadRedeems(), loadUsers(), loadSupportThreads(), loadAdminNews()]);
         setMsg('gateMsg', '', '');
       } catch (err) {
         setMsg('gateMsg', err.message || 'Error de conexión.', 'error');
@@ -551,6 +714,38 @@
       $('#statUsers').textContent = fmtNum(stats.totalUsers);
       $('#statPending').textContent = fmtNum(stats.pendingRedeems);
       $('#statDelivered').textContent = fmtNum(stats.deliveredRedeems);
+      if (stats.communityPool) renderCommunityPoolAdmin(stats.communityPool);
+    }
+
+    function renderCommunityPoolAdmin(pool) {
+      const targetInput = $('#communityPoolTargetInput');
+      if (targetInput && document.activeElement !== targetInput) {
+        targetInput.value = String(pool.targetCredits || 10000);
+      }
+      $('#communityPoolAdminStatus').textContent = 'Fondo acumulado: ' +
+        Number(pool.currentCredits || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+        ' / ' + fmtNum(pool.targetCredits) + ' créditos.';
+    }
+
+    async function saveCommunityPoolTarget() {
+      const targetCredits = Number($('#communityPoolTargetInput').value);
+      if (!Number.isSafeInteger(targetCredits) || targetCredits < 1 || targetCredits > 1000000000) {
+        setMsg('communityPoolAdminMsg', 'La meta debe ser un entero entre 1 y 1.000.000.000.', 'error');
+        return;
+      }
+      const button = $('#saveCommunityPoolTargetBtn');
+      button.disabled = true;
+      setMsg('communityPoolAdminMsg', 'Guardando meta...', '');
+      try {
+        const res = await api('adminSetCommunityPoolTarget', { targetCredits });
+        if (!res.ok) throw new Error(res.error || 'No se pudo guardar la meta.');
+        renderCommunityPoolAdmin(res.communityPool);
+        setMsg('communityPoolAdminMsg', res.message || 'Meta actualizada.', 'ok');
+      } catch (err) {
+        setMsg('communityPoolAdminMsg', err.message || 'Error al actualizar la meta.', 'error');
+      } finally {
+        button.disabled = false;
+      }
     }
 
     async function loadStats() {
@@ -691,7 +886,7 @@
     }
 
     async function refreshAll() {
-      await Promise.all([loadStats(), loadRedeems(), loadUsers(), loadSupportThreads()]);
+      await Promise.all([loadStats(), loadRedeems(), loadUsers(), loadSupportThreads(), loadAdminNews()]);
     }
 
     // ==========================
@@ -758,7 +953,7 @@
           return `
             <div class="as-msg ${isSupport ? 'support' : 'user'}">
               <div class="as-meta">${sender} · ${esc(fmtDate(m.fecha))}</div>
-              <div>${esc(m.message || '')}</div>
+              <div>${renderSupportMessage(m.message)}</div>
             </div>
           `;
         }).join('');
@@ -811,7 +1006,20 @@
       $('#refreshUsersBtn').addEventListener('click', loadUsers);
       $('#refreshSupportThreadsBtn').addEventListener('click', loadSupportThreads);
       $('#adminSupportSendBtn').addEventListener('click', sendAdminSupportMessage);
+      $('#adminNewsForm').addEventListener('submit', publishAdminNews);
+      $('#refreshAdminNewsBtn').addEventListener('click', loadAdminNews);
+      $('#adminSupportMessages').addEventListener('click', async event => {
+        const button = event.target.closest('[data-copy-redeem-code]');
+        if (!button) return;
+        try {
+          await copySupportRedeemCode(button.dataset.copyRedeemCode || '');
+          setMsg('adminSupportMsg', 'Código copiado.', 'ok');
+        } catch (err) {
+          setMsg('adminSupportMsg', 'No se pudo copiar. Selecciona el código y cópialo manualmente.', 'error');
+        }
+      });
       $('#adminGiftBtn').addEventListener('click', doAdminGift);
+      $('#saveCommunityPoolTargetBtn').addEventListener('click', saveCommunityPoolTarget);
       $('#runInactiveBtn').addEventListener('click', doDeleteInactive);
 
       // Auto-login if key saved
@@ -825,6 +1033,7 @@
             loadRedeems();
             loadUsers();
             loadSupportThreads();
+            loadAdminNews();
           } else {
             showGate();
           }
