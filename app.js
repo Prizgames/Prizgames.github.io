@@ -32,6 +32,7 @@ const API_CACHE_INVALIDATIONS = {
   claimAd: ['getMyHistory', 'getRankings', 'getCommunityPool'],
   claimHourly: ['getMyHistory', 'getRankings', 'getCommunityPool'],
   claimDailyMission: ['getMyHistory', 'getRankings', 'getCommunityPool'],
+  claimShortenerTask: ['getMyHistory', 'getRankings', 'getCommunityPool'],
   createRedeem: ['getMyHistory', 'getMyRedeems', 'getRecentRedeems', 'getRankings', 'getSupportMessages'],
   sendGift: ['getMyHistory', 'getRankings', 'getCommunityPool'],
   sendSupportMessage: ['getSupportMessages']
@@ -69,6 +70,9 @@ const state = {
   pendingRedeemPackage: null,
   supportInterval: null,
   communityPoolInterval: null,
+  shortenerTaskInterval: null,
+  shortenerTaskAvailableAt: {},
+  shortenerRewardProcessing: false,
   supportRefreshPromise: null
 };
 let adBlockDetected = false;
@@ -327,6 +331,10 @@ function showView(viewName) {
     refreshCommunityPool();
     startCommunityPoolPolling();
   } else stopCommunityPoolPolling();
+  if (name === 'earn') {
+    refreshShortenerTaskStatus();
+    startShortenerTaskTicker();
+  } else stopShortenerTaskTicker();
   if (name === 'shop') { refreshMyHistory(); refreshMyRedeems(); }
   if (name === 'rankings') { refreshRankings(); refreshRecentRedeems(true); }
   if (name === 'profile') { refreshMe(); }
@@ -484,6 +492,7 @@ function showAuth() {
   $('#appScreen').classList.add('hidden');
   stopAdTimer();
   stopCommunityPoolPolling();
+  stopShortenerTaskTicker();
 }
 function showApp() {
   $('#authScreen').classList.add('hidden');
@@ -492,6 +501,7 @@ function showApp() {
   renderConfig();
   showView('dashboard');
   loadSocialBar();
+  processPendingShortenerReward();
 }
 
 function switchAuthTab(tab) {
@@ -537,6 +547,13 @@ function initAuthUI() {
     const refInput = $('#regReferral');
     if (refInput) refInput.value = ref.trim();
     switchAuthTab('register');
+  }
+  const rewardCode = params.get('pg_reward');
+  if (rewardCode) {
+    sessionStorage.setItem('pg_pending_shortener_reward', rewardCode);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('pg_reward');
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
   }
 }
 /* ====== RENDER USER / CONFIG ====== */
@@ -593,7 +610,125 @@ function renderConfig() {
   setText('earnRewardHourly', c.rewardHourly || 5);
   setText('earnRewardDaily', c.rewardDailyMission || 30);
   setText('earnRewardStreak', c.rewardStreakMission || 12);
+  Object.keys(c.shortenerTasks || {}).forEach(tier => {
+    const id = 'shortenerTask' + tier.charAt(0).toUpperCase() + tier.slice(1) + 'Credits';
+    setText(id, c.shortenerTasks[tier].credits);
+  });
+  renderShortenerTaskUI();
   renderPackages();
+}
+
+const SHORTENER_TASK_TIERS = ['facil', 'medio', 'dificil'];
+
+function getConfiguredShortenerTaskLink(tier) {
+  const links = window.PRIZGAMES_CONFIG && window.PRIZGAMES_CONFIG.SHORTENER_TASK_LINKS;
+  return String(links && links[tier] || '').trim();
+}
+
+function isValidShortenerTaskLink(tier, rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    const expectedDomain = 'cuty.io';
+    return url.protocol === 'https:' &&
+      (url.hostname === expectedDomain || url.hostname.endsWith('.' + expectedDomain));
+  } catch (err) {
+    return false;
+  }
+}
+
+function renderShortenerTaskUI() {
+  SHORTENER_TASK_TIERS.forEach(tier => {
+    const button = $('#shortenerTask' + tier.charAt(0).toUpperCase() + tier.slice(1) + 'Btn');
+    const status = $('#shortenerTask' + tier.charAt(0).toUpperCase() + tier.slice(1) + 'Status');
+    if (!button || !status) return;
+    const link = getConfiguredShortenerTaskLink(tier);
+    const validLink = Boolean(link) && isValidShortenerTaskLink(tier, link);
+    const remainingMs = Math.max(0, Number(state.shortenerTaskAvailableAt[tier] || 0) - Date.now());
+    if (!validLink) {
+      button.disabled = true;
+      button.textContent = link ? 'URL de acortador inválida' : 'Enlace no configurado';
+      status.textContent = link ? 'Usa un enlace HTTPS de Cuty.io.' : 'Configura el enlace de Cuty.io.';
+      return;
+    }
+    if (remainingMs > 0) {
+      button.disabled = true;
+      button.textContent = 'Disponible en ' + formatCountdown(remainingMs);
+      status.textContent = 'El tiempo de espera se valida en el servidor.';
+      return;
+    }
+    button.disabled = false;
+    button.textContent = 'Ir al acortador';
+    status.textContent = 'Al volver a PrizGames se solicitará la recompensa.';
+  });
+}
+
+function startShortenerTask(tier) {
+  const link = getConfiguredShortenerTaskLink(tier);
+  if (!isValidShortenerTaskLink(tier, link)) {
+    toast('El enlace de este acortador aún no está configurado.', 'error');
+    return;
+  }
+  const remainingMs = Math.max(0, Number(state.shortenerTaskAvailableAt[tier] || 0) - Date.now());
+  if (remainingMs > 0) {
+    renderShortenerTaskUI();
+    return;
+  }
+  window.location.assign(link);
+}
+
+async function refreshShortenerTaskStatus() {
+  if (!state.token) return;
+  try {
+    const res = await api('getShortenerTaskStatus', {});
+    if (!res.ok) throw new Error(res.error || 'No se pudo cargar el tiempo de espera.');
+    const now = Date.now();
+    SHORTENER_TASK_TIERS.forEach(tier => {
+      const task = res.tasks && res.tasks[tier];
+      state.shortenerTaskAvailableAt[tier] = now + Math.max(0, Number(task && task.remainingMs || 0));
+    });
+    renderShortenerTaskUI();
+  } catch (err) {
+    console.warn('shortener task status error', err);
+    SHORTENER_TASK_TIERS.forEach(tier => {
+      const status = $('#shortenerTask' + tier.charAt(0).toUpperCase() + tier.slice(1) + 'Status');
+      if (status) status.textContent = 'No se pudo comprobar el tiempo de espera.';
+    });
+  }
+}
+
+function startShortenerTaskTicker() {
+  if (state.shortenerTaskInterval) return;
+  state.shortenerTaskInterval = window.setInterval(renderShortenerTaskUI, 1000);
+}
+
+function stopShortenerTaskTicker() {
+  if (!state.shortenerTaskInterval) return;
+  window.clearInterval(state.shortenerTaskInterval);
+  state.shortenerTaskInterval = null;
+}
+
+async function processPendingShortenerReward() {
+  const code = sessionStorage.getItem('pg_pending_shortener_reward');
+  if (!code || !state.token || state.shortenerRewardProcessing) return;
+  state.shortenerRewardProcessing = true;
+  try {
+    const res = await api('claimShortenerTask', { code });
+    sessionStorage.removeItem('pg_pending_shortener_reward');
+    if (!res.ok) {
+      toast(res.error || 'No se pudo acreditar la recompensa.', 'error');
+      if (res.cooldownRemainingMs) await refreshMe(true);
+    } else {
+      updateStoredUser({ ...state.user, credits: res.newBalance });
+      renderUser();
+      toast(res.message || `+${res.credited} créditos`, 'success');
+      refreshMyHistory();
+    }
+    refreshShortenerTaskStatus();
+  } catch (err) {
+    toast(err.message || 'No se pudo confirmar el regreso del acortador.', 'error');
+  } finally {
+    state.shortenerRewardProcessing = false;
+  }
 }
 
 function buildReferralLink(code) {
@@ -1809,7 +1944,7 @@ async function refreshCommunityPool() {
     $('#communityPoolPercent').textContent = Math.floor(percent) + '%';
     $('#communityPoolMessage').textContent = percent >= 100
       ? '¡Meta alcanzada! El fondo se está repartiendo por igual entre los usuarios.'
-      : 'Se acumula el 5% de los créditos generados por todos los usuarios, tengan referido o no.';
+      : 'Al completarse la meta, todos recibirán una comisión repartida de forma justa: nadie recibirá más que otro y lo sobrante quedará acumulado.';
   } catch (err) {
     console.warn('community pool error', err);
     $('#communityPoolMessage').textContent = 'No se pudo actualizar el progreso. Inténtalo más tarde.';
@@ -2610,6 +2745,9 @@ function wireEvents() {
   // Earn
   $('#watchAdBtn').addEventListener('click', startAdFlow);
   $('#claimHourlyBtn').addEventListener('click', handleClaimHourly);
+  $$('[data-shortener-task]').forEach(button => {
+    button.addEventListener('click', () => startShortenerTask(button.dataset.shortenerTask));
+  });
   $('#bannerVerifyCancel').addEventListener('click', cancelBannerVerification);
   $('#bannerVerifyRetryBtn').addEventListener('click', handleBannerRewardRetry);
   $('#claimDailyBtn').addEventListener('click', () => handleClaimDailyMission('daily_checkin', 'claimDailyBtn', 'dailyCooldownMsg', STORAGE_KEYS.dailyClaimDate, syncDailyMissionUI, false));

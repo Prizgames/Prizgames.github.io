@@ -13,5 +13,12 @@ window.PRIZGAMES_CONFIG = {
   VAST_TAG_URL: 'https://funny-tooth.com/d/mfFkz/d.GPN-vhZgGjUg/pegml9Ou_Z/UslLkdPHT/cN2oOyTgc_yUNhzjMJtKNEzQYv5/N/zJIa3YNAy/ZuszaQWt1JpfdGDD0yxD',
 
   // Banner (bonus horario) - script de red publicitaria
-  BANNER_AD_SRC: '//unfoldedtrade.com/bqX.VvspdWGmlM0/YlWGcm/weZmy9Tu-ZRURl/koPtT/ca2KOrTJcayvO/D/kKtzNBzmYa5dNtz/Ih5hMywn'
+  BANNER_AD_SRC: '//unfoldedtrade.com/bqX.VvspdWGmlM0/YlWGcm/weZmy9Tu-ZRURl/koPtT/ca2KOrTJcayvO/D/kKtzNBzmYa5dNtz/Ih5hMywn',
+
+  // Links públicos de los acortadores; no coloques API keys en este archivo.
+  SHORTENER_TASK_LINKS: {
+    facil: 'https://cuty.io/facil25',
+    medio: 'https://cuty.io/Alias25',
+    dificil: 'https://cuty.io/dificil115'
+  }
 };

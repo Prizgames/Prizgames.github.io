@@ -511,7 +511,7 @@
             <div>
               <p class="eyebrow"><span class="eyebrow-line"></span>CENTRO DE RECOMPENSAS</p>
               <h3 class="section-title">Gana créditos</h3>
-              <p class="section-sub">Gana créditos viendo anuncios. Respeta los tiempos de espera y acumula saldo para tus canjes.</p>
+              <p class="section-sub">Gana créditos con anuncios, misiones y niveles de acortador. Respeta los tiempos de espera y acumula saldo para tus canjes.</p>
             </div>
           </div>
 
@@ -635,6 +635,51 @@
                 <span class="btn-spinner"></span>
               </button>
               <p class="earn-cooldown" id="streakCooldownMsg"></p>
+            </div>
+
+            <div class="earn-card glass shortener-task-card">
+              <div class="earn-card-top">
+                <div class="earn-card-icon">🟢</div>
+                <span class="earn-badge">Cada 4 min</span>
+              </div>
+              <h4 class="earn-card-title">Nivel fácil</h4>
+              <p class="earn-card-desc">Al volver a PrizGames, se procesa la recompensa si el nivel está disponible.</p>
+              <div class="earn-reward">
+                <span class="earn-reward-amount">+<span id="shortenerTaskFacilCredits">25</span></span>
+                <span class="earn-reward-label">créditos</span>
+              </div>
+              <button class="btn btn-primary btn-full" id="shortenerTaskFacilBtn" data-shortener-task="facil" type="button" disabled>Enlace no configurado</button>
+              <p class="earn-cooldown shortener-task-status" id="shortenerTaskFacilStatus" aria-live="polite">Configura el enlace de Cuty.io.</p>
+            </div>
+
+            <div class="earn-card glass shortener-task-card">
+              <div class="earn-card-top">
+                <div class="earn-card-icon">🟡</div>
+                <span class="earn-badge gold">Cada 8 min</span>
+              </div>
+              <h4 class="earn-card-title">Nivel intermedio</h4>
+              <p class="earn-card-desc">Al volver a PrizGames, se procesa la recompensa si el nivel está disponible.</p>
+              <div class="earn-reward">
+                <span class="earn-reward-amount">+<span id="shortenerTaskMedioCredits">65</span></span>
+                <span class="earn-reward-label">créditos</span>
+              </div>
+              <button class="btn btn-primary btn-full" id="shortenerTaskMedioBtn" data-shortener-task="medio" type="button" disabled>Enlace no configurado</button>
+              <p class="earn-cooldown shortener-task-status" id="shortenerTaskMedioStatus" aria-live="polite">Configura el enlace de Cuty.io.</p>
+            </div>
+
+            <div class="earn-card glass shortener-task-card">
+              <div class="earn-card-top">
+                <div class="earn-card-icon">🔴</div>
+                <span class="earn-badge purple">Cada 12 min</span>
+              </div>
+              <h4 class="earn-card-title">Nivel difícil</h4>
+              <p class="earn-card-desc">Al volver a PrizGames, se procesa la recompensa si el nivel está disponible.</p>
+              <div class="earn-reward">
+                <span class="earn-reward-amount">+<span id="shortenerTaskDificilCredits">115</span></span>
+                <span class="earn-reward-label">créditos</span>
+              </div>
+              <button class="btn btn-primary btn-full" id="shortenerTaskDificilBtn" data-shortener-task="dificil" type="button" disabled>Enlace no configurado</button>
+              <p class="earn-cooldown shortener-task-status" id="shortenerTaskDificilStatus" aria-live="polite">Configura el enlace de Cuty.io.</p>
             </div>
           </div>
 
