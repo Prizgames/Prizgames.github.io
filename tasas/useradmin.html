@@ -145,6 +145,12 @@
     .admin-news-item p { margin: 0; color: var(--text-muted); font-size: 0.82rem; line-height: 1.6; white-space: pre-line; }
     .admin-news-date { display: block; margin-top: 8px; color: var(--text-muted); font-size: 0.7rem; }
     .admin-section[data-admin-panel="news"] > .card + .card { margin-top: 20px !important; }
+    .admin-poll-config { margin: 18px 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: rgba(0,240,255,0.025); }
+    .admin-poll-config summary { color: var(--accent); font-size: 0.86rem; font-weight: 800; cursor: pointer; }
+    .admin-poll-config[open] summary { margin-bottom: 14px; }
+    .admin-poll-voters { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .admin-poll-voters ul { margin: 6px 0 12px; padding-left: 20px; color: var(--text-muted); font-size: 0.82rem; }
+    .admin-poll-voters li { padding: 3px 0; }
     /* Support admin */
     .support-admin-grid { display: grid; grid-template-columns: 320px minmax(0,1fr); gap: 18px; }
     .support-threads { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
@@ -362,6 +368,18 @@
                   <label for="adminNewsDetails">Detalles adicionales (opcional)</label>
                   <textarea id="adminNewsDetails" maxlength="1200" rows="4" placeholder="Añade solo la información importante para los usuarios."></textarea>
                 </div>
+                <details class="admin-poll-config">
+                  <summary>Agregar encuesta opcional</summary>
+                  <div class="field">
+                    <label for="adminPollQuestion">Pregunta</label>
+                    <input id="adminPollQuestion" type="text" maxlength="180" placeholder="Ej: ¿Qué mejora te gustaría ver primero?" />
+                  </div>
+                  <div class="field" style="margin-bottom:0">
+                    <label for="adminPollOptions">Opciones (una por línea, entre 2 y 8)</label>
+                    <textarea id="adminPollOptions" maxlength="820" rows="5" placeholder="Nueva tienda&#10;Más misiones&#10;Mejoras para móviles"></textarea>
+                  </div>
+                  <p class="muted" style="font-size:.76rem;margin-top:8px">Cada cuenta podrá emitir un voto y no podrá cambiarlo después. Los resultados serán públicos; los nombres de votantes solo se mostrarán aquí, agrupados por opción.</p>
+                </details>
                 <button class="btn btn-primary" id="adminPublishNewsBtn" type="submit">Publicar novedad</button>
                 <p class="msg" id="adminNewsMsg" role="status"></p>
               </form>
@@ -606,12 +624,57 @@
           <article class="admin-news-item">
             <strong>${esc(item.title)}</strong>
             <p>${esc(item.summary)}${item.details ? '<br>' + esc(item.details) : ''}</p>
+            ${item.poll ? `
+              <div class="admin-poll-voters">
+                <strong>Encuesta: ${esc(item.poll.question)}</strong>
+                <p>${fmtNum(item.poll.totalVotes)} votos · ${item.poll.options.map(option => `${esc(option.label)}: ${fmtNum(option.votes)}`).join(' · ')}</p>
+                <button class="btn btn-ghost btn-sm" type="button" data-poll-voters="${esc(item.id)}">Ver votantes por opción</button>
+                <div class="admin-poll-results hidden"></div>
+              </div>
+            ` : ''}
             <time class="admin-news-date">${esc(fmtDate(item.publishedAt))}</time>
           </article>
         `).join('');
+        container.querySelectorAll('[data-poll-voters]').forEach(button => {
+          button.addEventListener('click', () => loadAdminPollVoters(button));
+        });
       } catch (err) {
         container.innerHTML = '<p class="muted">Error al cargar las novedades.</p>';
         setMsg('adminNewsMsg', err.message || 'No se pudieron cargar las novedades.', 'error');
+      }
+    }
+
+    async function loadAdminPollVoters(button) {
+      const results = button.nextElementSibling;
+      if (!results) return;
+      if (!results.classList.contains('hidden') && results.dataset.loaded === 'true') {
+        results.classList.add('hidden');
+        button.textContent = 'Ver votantes por opción';
+        return;
+      }
+      button.disabled = true;
+      button.textContent = 'Cargando votantes...';
+      try {
+        const res = await api('adminGetPollVoters', { pollId: button.dataset.pollVoters });
+        if (!res.ok) throw new Error(res.error || 'No se pudieron cargar los votantes.');
+        const poll = res.poll;
+        results.innerHTML = poll.options.map(option => `
+          <section>
+            <strong>${esc(option.label)} · ${fmtNum(option.voters.length)}</strong>
+            ${option.voters.length
+              ? `<ul>${option.voters.map(voter => `<li>${esc(voter.username)} <span class="muted">· ${esc(fmtDate(voter.votedAt))}</span></li>`).join('')}</ul>`
+              : '<p class="muted">Todavía no hay votos para esta opción.</p>'}
+          </section>
+        `).join('');
+        results.dataset.loaded = 'true';
+        results.classList.remove('hidden');
+        button.textContent = 'Ocultar votantes';
+      } catch (err) {
+        results.textContent = err.message || 'No se pudieron cargar los votantes.';
+        results.classList.remove('hidden');
+        button.textContent = 'Reintentar carga de votantes';
+      } finally {
+        button.disabled = false;
       }
     }
 
@@ -620,11 +683,13 @@
       const title = $('#adminNewsTitle').value.trim();
       const summary = $('#adminNewsSummary').value.trim();
       const details = $('#adminNewsDetails').value.trim();
+      const pollQuestion = $('#adminPollQuestion').value.trim();
+      const pollOptions = $('#adminPollOptions').value.trim();
       const button = $('#adminPublishNewsBtn');
       setMsg('adminNewsMsg', 'Publicando...', '');
       button.disabled = true;
       try {
-        const res = await api('adminPublishNews', { title, summary, details });
+        const res = await api('adminPublishNews', { title, summary, details, pollQuestion, pollOptions });
         if (!res.ok) throw new Error(res.error || 'No se pudo publicar la novedad.');
         $('#adminNewsForm').reset();
         setMsg('adminNewsMsg', res.message || 'Novedad publicada.', 'ok');
