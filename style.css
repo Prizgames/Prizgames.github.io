@@ -1070,6 +1070,7 @@ html[data-theme="light"] .table td { color: #2e435a; }
 .badge-pending { color: #ffd27a; background: rgba(255, 204, 102, 0.1); border-color: rgba(255,204,102,0.25); }
 .badge-done { color: #6de7b3; background: rgba(57,226,157,0.1); border-color: rgba(57,226,157,0.25); }
 .badge-rejected { color: #ff9b9b; background: rgba(255,107,107,0.1); border-color: rgba(255,107,107,0.28); }
+[data-support-admin-link][hidden] { display: none !important; }
 
 /* ========== EARN CARDS ========== */
 .earn-grid {

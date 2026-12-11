@@ -598,6 +598,8 @@ function initAuthUI() {
 function renderUser() {
   const u = state.user;
   if (!u) return;
+  const supportLink = $('[data-support-admin-link]');
+  if (supportLink) supportLink.hidden = u.supportRole !== 'support_admin';
   const credits = Number(u.credits || 0);
   $('#headerBalance').textContent = formatNumber(credits);
   $('#dashBalance').textContent = formatNumber(credits);

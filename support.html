@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07111f" />
+  <title>Support · PrizGames</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    :root { --support-bg:#07111f; --support-card:#101d31; --support-border:rgba(160,190,230,.14); --support-red:#ff657d; --support-green:#54ddb0; }
+    body { min-height:100vh; background:radial-gradient(ellipse at 10% 0%,rgba(0,200,255,.1),transparent 40%),var(--support-bg); color:#ecf4ff; }
+    .support-shell { width:min(1440px,100%); margin:auto; padding:24px; }
+    .support-top { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:22px; }
+    .support-brand { font-size:1.15rem; font-weight:900; letter-spacing:.08em; }.support-brand span { color:#52ddff; }
+    .support-top-actions { display:flex; gap:10px; align-items:center; }
+    .support-card { background:rgba(16,29,49,.92); border:1px solid var(--support-border); border-radius:18px; padding:20px; box-shadow:0 16px 45px rgba(0,0,0,.18); }
+    .support-login { max-width:480px; margin:9vh auto; }.support-login h1 { margin:5px 0 10px; }.support-login p { color:#aabbd1; line-height:1.6; }
+    .support-login input,.support-input,.support-select,.support-textarea { width:100%; min-height:42px; border:1px solid var(--support-border); border-radius:10px; background:#0a1525; color:#f3f7ff; padding:10px 12px; }
+    .support-textarea { min-height:90px; resize:vertical; }.support-field { display:grid; gap:7px; margin:16px 0; }.support-field label { color:#afc0d5; font-size:.84rem; font-weight:700; }
+    .support-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:16px; }
+    .support-stat { min-height:105px; }.support-stat small { color:#a6bad2; }.support-stat strong { display:block; font-size:1.8rem; margin-top:10px; }
+    .support-layout { display:grid; grid-template-columns:235px minmax(0,1fr); gap:16px; align-items:start; }
+    .support-nav { position:sticky; top:16px; display:grid; gap:8px; }.support-nav button { text-align:left; width:100%; border:1px solid transparent; background:transparent; color:#adbed4; padding:12px 14px; border-radius:11px; cursor:pointer; font:inherit; }
+    .support-nav button.active,.support-nav button:hover { color:#fff; background:rgba(67,205,255,.1); border-color:rgba(67,205,255,.2); }
+    .support-panel { display:none; }.support-panel.active { display:block; }
+    .support-panel-head { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:16px; }.support-panel-head h1,.support-panel-head h2 { margin:0; }
+    .support-table-wrap { overflow:auto; border:1px solid var(--support-border); border-radius:12px; }
+    .support-table { width:100%; border-collapse:collapse; min-width:720px; }.support-table th,.support-table td { text-align:left; padding:11px 12px; border-bottom:1px solid rgba(160,190,230,.1); vertical-align:top; font-size:.84rem; }
+    .support-table th { color:#a9bdd5; font-size:.73rem; text-transform:uppercase; letter-spacing:.07em; background:rgba(5,14,26,.42); }.support-table tr:last-child td { border-bottom:0; }
+    .support-table tr.risk-row { background:rgba(255,73,100,.10); }.risk-text,.risk-row .risk-label { color:#ff899a; }.risk-label,.ok-label,.status-label { display:inline-flex; border-radius:99px; padding:4px 8px; font-size:.72rem; font-weight:800; background:rgba(255,90,115,.13); color:#ff8b9b; }
+    .ok-label { color:#64e3b8; background:rgba(70,220,170,.11); }.status-label { color:#c0d5ee; background:rgba(150,185,225,.12); }
+    .support-muted { color:#91a7c2; }.support-link { color:#62dfff; cursor:pointer; border:0; background:none; padding:0; font:inherit; text-decoration:underline; }
+    .support-empty { text-align:center; color:#91a7c2; padding:28px; }.support-flex { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }.support-actions { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0; }.support-two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }.support-detail-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }.support-detail { border:1px solid var(--support-border); background:rgba(3,10,20,.25); border-radius:11px; padding:12px; overflow-wrap:anywhere; }.support-detail small { display:block; color:#94aac4; margin-bottom:5px; }.support-detail strong { font-size:.9rem; }
+    .support-recent { display:grid; gap:8px; max-height:430px; overflow:auto; }.support-recent-item { padding:11px 12px; border:1px solid var(--support-border); border-radius:10px; background:rgba(3,10,20,.22); }.support-recent-item.risk-row { border-color:rgba(255,73,100,.45); background:rgba(255,73,100,.08); }.support-recent-item small { color:#91a7c2; }.support-recent-item p { margin:6px 0 0; overflow-wrap:anywhere; }
+    .support-user-layout,.support-chat-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,.8fr); gap:14px; }.support-chat-layout { grid-template-columns:minmax(260px,.65fr) minmax(0,1fr); min-height:500px; }.support-list { display:grid; align-content:start; gap:7px; max-height:620px; overflow:auto; }.support-list button { border:1px solid var(--support-border); color:#e7f0ff; background:rgba(4,13,24,.35); text-align:left; border-radius:10px; padding:11px; cursor:pointer; }.support-list button.active { border-color:rgba(72,210,255,.65); background:rgba(40,160,210,.13); }.support-chat-messages { display:flex; flex-direction:column; gap:9px; max-height:560px; overflow:auto; }.support-message { max-width:90%; border:1px solid var(--support-border); border-radius:12px; padding:10px 12px; white-space:pre-wrap; overflow-wrap:anywhere; }.support-message.user { align-self:flex-start; background:rgba(4,13,24,.42); }.support-message.staff { align-self:flex-end; background:rgba(34,139,186,.14); }
+    .support-msg { min-height:20px; color:#ff9baa; margin-top:10px; }.support-msg.ok { color:#67e2b9; }.hidden { display:none!important; }.support-danger { border-color:rgba(255,85,110,.4)!important; color:#ff98a7!important; }
+    @media(max-width:900px){.support-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.support-layout{grid-template-columns:1fr}.support-nav{position:static;grid-template-columns:repeat(3,1fr)}.support-nav button{text-align:center;padding:10px 5px}.support-user-layout{grid-template-columns:1fr}.support-chat-layout{grid-template-columns:1fr}.support-list{max-height:230px}.support-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:560px){.support-shell{padding:14px}.support-grid{gap:9px}.support-stat{padding:14px;min-height:90px}.support-stat strong{font-size:1.4rem}.support-two{grid-template-columns:1fr}.support-top{align-items:flex-start}.support-top-actions{flex-direction:column;align-items:flex-end}.support-nav{grid-template-columns:repeat(2,1fr)}.support-detail-grid{grid-template-columns:1fr 1fr}}
+  </style>
+</head>
+<body>
+  <div class="support-shell">
+    <header class="support-top">
+      <div class="support-brand">PRIZ<span>GAMES</span> <span style="color:#a7b9d1;font-size:.75rem;letter-spacing:.04em">/ SUPPORT</span></div>
+      <div class="support-top-actions"><a class="btn btn-ghost btn-sm" href="./index.html">Volver a PrizGames</a><button class="btn btn-ghost btn-sm hidden" id="supportLogout">Cerrar sesión Support</button></div>
+    </header>
+
+    <section class="support-card support-login" id="supportGate">
+      <p class="eyebrow">Zona restringida · segundo factor</p>
+      <h1>Consola de soporte</h1>
+      <p>Necesitas una sesión activa de PrizGames, el rol Support otorgado por administración y la contraseña de soporte. La contraseña no se guarda en el navegador.</p>
+      <label class="support-field"><span>Contraseña adicional de Support</span><input id="supportKey" type="password" autocomplete="current-password" placeholder="Contraseña de soporte" /></label>
+      <button class="btn btn-primary" id="supportLogin" style="width:100%">Verificar acceso</button>
+      <p id="gateMessage" class="support-msg" role="status"></p>
+      <p class="support-muted" style="font-size:.76rem">Si no puedes entrar, vuelve a PrizGames e inicia sesión con la cuenta autorizada.</p>
+    </section>
+
+    <main id="supportApp" class="hidden">
+      <div class="support-grid">
+        <section class="support-card support-stat"><small>Cuentas</small><strong id="statUsers">—</strong></section>
+        <section class="support-card support-stat"><small>Alertas de riesgo</small><strong id="statRisk" class="risk-text">—</strong></section>
+        <section class="support-card support-stat"><small>Canjes pendientes</small><strong id="statPending">—</strong></section>
+        <section class="support-card support-stat"><small>Actividad reciente</small><strong id="statActivity">—</strong></section>
+      </div>
+      <div class="support-layout">
+        <nav class="support-card support-nav" aria-label="Secciones Support">
+          <button class="active" data-panel="overview">◈ Resumen</button>
+          <button data-panel="users">♙ Cuentas</button>
+          <button data-panel="suspects">⚑ Sospechosas</button>
+          <button data-panel="chats">▤ Chats (solo lectura)</button>
+          <button data-panel="news">✦ Novedades</button>
+        </nav>
+        <div>
+          <section class="support-panel active" id="panel-overview">
+            <div class="support-card">
+              <div class="support-panel-head"><div><h1>Resumen de seguridad</h1><p class="support-muted">Eventos y señales recientes; las alertas son indicios para revisión, no una confirmación automática de fraude.</p></div><button class="btn btn-ghost btn-sm" data-refresh>Actualizar</button></div>
+              <h3>Cuentas que requieren revisión</h3><div id="overviewSuspects" class="support-recent"></div>
+              <h3 style="margin-top:22px">Movimientos recientes · más nuevos primero</h3><div id="recentMoves" class="support-recent"></div>
+            </div>
+          </section>
+          <section class="support-panel" id="panel-users">
+            <div class="support-user-layout">
+              <div class="support-card">
+                <div class="support-panel-head"><div><h2>Cuentas</h2><p class="support-muted">Datos esenciales, marca roja = alerta a revisar.</p></div><button class="btn btn-ghost btn-sm" data-refresh>Actualizar</button></div>
+                <input class="support-input" id="userSearch" type="search" placeholder="Buscar usuario, ID o correo" autocomplete="off" />
+                <div class="support-table-wrap" style="margin-top:12px"><table class="support-table"><thead><tr><th>Cuenta</th><th>Saldo</th><th>Estado</th><th>Canjes</th><th>Actividad</th></tr></thead><tbody id="usersBody"><tr><td colspan="5" class="support-empty">Cargando cuentas…</td></tr></tbody></table></div>
+              </div>
+              <div class="support-card" id="userDetail"><div class="support-empty">Selecciona una cuenta para ver historial y herramientas.</div></div>
+            </div>
+          </section>
+          <section class="support-panel" id="panel-suspects">
+            <div class="support-card"><div class="support-panel-head"><div><h2>Cuentas sospechosas</h2><p class="support-muted">Transferencias elevadas, ráfagas o canjes casi simultáneos. Revisa antes de sancionar.</p></div><button class="btn btn-ghost btn-sm" data-refresh>Actualizar</button></div><div class="support-table-wrap"><table class="support-table"><thead><tr><th>Cuenta</th><th>Señales detectadas</th><th>Saldo</th><th>Canjes pendientes</th><th></th></tr></thead><tbody id="suspectsBody"></tbody></table></div></div>
+          </section>
+          <section class="support-panel" id="panel-chats">
+            <div class="support-card"><div class="support-panel-head"><div><h2>Conversaciones de soporte</h2><p class="support-muted">Lectura únicamente. Selecciona un usuario para revisar mensajes.</p></div><button class="btn btn-ghost btn-sm" data-refresh>Actualizar</button></div><div class="support-chat-layout"><div id="threadsList" class="support-list"></div><div class="support-card"><div id="chatTitle" class="support-muted">Selecciona una conversación</div><div id="chatMessages" class="support-chat-messages" style="margin-top:14px"></div></div></div></div>
+          </section>
+          <section class="support-panel" id="panel-news">
+            <div class="support-two"><div class="support-card"><h2>Publicar novedad</h2><p class="support-muted">Se publicará para todos los usuarios de PrizGames.</p><form id="newsForm"><label class="support-field">Título<input class="support-input" id="newsTitle" maxlength="80" required /></label><label class="support-field">Resumen<input class="support-input" id="newsSummary" maxlength="180" required /></label><label class="support-field">Detalles<textarea class="support-textarea" id="newsDetails" maxlength="1200"></textarea></label><button class="btn btn-primary">Publicar</button><p id="newsMessage" class="support-msg" role="status"></p></form></div><div class="support-card"><div class="support-panel-head"><h2>Novedades actuales</h2><button class="btn btn-ghost btn-sm" id="refreshNews">Actualizar</button></div><div id="newsList" class="support-recent"></div></div></div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script>
+  (() => {
+    'use strict';
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+    const apiUrl = String((window.PRIZGAMES_CONFIG || {}).API_URL || '').trim();
+    const token = localStorage.getItem('pg_token') || '';
+    let supportKey = '';
+    let selectedUserId = '';
+    let selectedThreadId = '';
+    let searchTimer = null;
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    const date = value => {
+      if (!value) return '—';
+      const s = String(value); const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+      if (m) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`;
+      const d = new Date(s); return isNaN(d.getTime()) ? s : d.toLocaleString('es-ES');
+    };
+    const num = value => Number(value || 0).toLocaleString('es-ES');
+    async function api(action, payload = {}) {
+      if (!apiUrl) throw new Error('No está configurada la API_URL en config.js.');
+      if (!token) throw new Error('No hay sesión de PrizGames activa. Inicia sesión primero.');
+      const response = await fetch(apiUrl, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action, token, supportKey, ...payload}) });
+      const text = await response.text(); let data;
+      try { data = JSON.parse(text); } catch { throw new Error('Respuesta inválida de la API.'); }
+      if (data && data.ok === false && /rol de soporte|clave de soporte|cuenta restringida|sesión inválida/i.test(data.error || '')) {
+        $('#supportApp').classList.add('hidden'); $('#supportGate').classList.remove('hidden');
+      }
+      return data;
+    }
+    function message(id, text, ok = false) { const el = $(id); el.textContent = text || ''; el.classList.toggle('ok', !!ok); }
+    function showApp() { $('#supportGate').classList.add('hidden'); $('#supportApp').classList.remove('hidden'); $('#supportLogout').classList.remove('hidden'); }
+    function panel(name) {
+      $$('.support-nav button').forEach(button => button.classList.toggle('active', button.dataset.panel === name));
+      $$('.support-panel').forEach(section => section.classList.toggle('active', section.id === 'panel-' + name));
+      if (name === 'users') loadUsers();
+      if (name === 'suspects') loadSuspects();
+      if (name === 'chats') loadThreads();
+      if (name === 'news') loadNews();
+    }
+    function renderRiskUsers(users, container) {
+      if (!users.length) { container.innerHTML = '<div class="support-empty">No hay cuentas con alertas actuales.</div>'; return; }
+      container.innerHTML = users.map(user => `<article class="support-recent-item risk-row"><div class="support-flex"><button class="support-link" data-open-user="${esc(user.id)}"><strong>${esc(user.username)}</strong></button><span class="risk-label">REVISAR</span></div><small>${esc(user.id)} · saldo ${num(user.credits)} · actividad ${date(user.lastActivity)}</small><p class="risk-text">${(user.riskReasons || []).map(esc).join(' · ')}</p></article>`).join('');
+      $$('[data-open-user]', container).forEach(button => button.addEventListener('click', async () => { panel('users'); await loadUsers(); await loadUser(button.dataset.openUser); }));
+    }
+    function renderMoves(rows) {
+      const box = $('#recentMoves');
+      if (!rows.length) { box.innerHTML = '<div class="support-empty">Sin movimientos recientes.</div>'; return; }
+      box.innerHTML = rows.map(row => `<article class="support-recent-item"><div class="support-flex"><strong>${esc(row.username || row.userId)}</strong><small>${date(row.fecha)}</small></div><p>${esc(row.type)} · ${esc(row.amount)} créditos</p><small>Saldo tras movimiento: ${num(row.balance)}</small></article>`).join('');
+    }
+    async function loadOverview() {
+      const result = await api('supportGetOverview'); if (!result.ok) throw new Error(result.error || 'No se pudo cargar el resumen.');
+      const overview = result.overview || {};
+      $('#statUsers').textContent = num(overview.totalUsers); $('#statRisk').textContent = num(overview.suspiciousCount); $('#statPending').textContent = num(overview.pendingRedeems); $('#statActivity').textContent = num((overview.recentMoves || []).length);
+      renderRiskUsers(overview.suspiciousUsers || [], $('#overviewSuspects')); renderMoves(overview.recentMoves || []);
+    }
+    function userRows(rows, target) {
+      if (!rows.length) { target.innerHTML = '<tr><td colspan="5" class="support-empty">No se encontraron cuentas.</td></tr>'; return; }
+      target.innerHTML = rows.map(user => `<tr class="${user.suspicious ? 'risk-row' : ''}"><td><button class="support-link" data-select-user="${esc(user.id)}"><strong>${esc(user.username)}</strong></button><br><small>${esc(user.id)}</small>${user.suspicious ? '<br><span class="risk-label">SOSPECHOSA</span>' : ''}</td><td>${num(user.credits)}</td><td>${esc(user.status)}</td><td>${num(user.pendingRedeems)} pendientes</td><td>${date(user.lastActivity)}</td></tr>`).join('');
+      $$('[data-select-user]', target).forEach(button => button.addEventListener('click', () => loadUser(button.dataset.selectUser)));
+    }
+    async function loadUsers(query = '') {
+      const body = $('#usersBody'); body.innerHTML = '<tr><td colspan="5" class="support-empty">Cargando…</td></tr>';
+      const result = await api('supportListUsers', {query}); if (!result.ok) throw new Error(result.error || 'No se pudieron cargar cuentas.'); userRows(result.users || [], body);
+    }
+    async function loadSuspects() {
+      const body = $('#suspectsBody'); body.innerHTML = '<tr><td colspan="5" class="support-empty">Revisando señales…</td></tr>';
+      const result = await api('supportListUsers'); if (!result.ok) throw new Error(result.error || 'No se pudieron revisar cuentas.');
+      const users = (result.users || []).filter(user => user.suspicious);
+      body.innerHTML = users.length ? users.map(user => `<tr class="risk-row"><td><button class="support-link" data-suspect-user="${esc(user.id)}"><strong>${esc(user.username)}</strong></button><br><small>${esc(user.id)}</small></td><td class="risk-text">${(user.riskReasons || []).map(esc).join('<br>')}</td><td>${num(user.credits)}</td><td>${num(user.pendingRedeems)}</td><td><button class="btn btn-ghost btn-sm" data-suspect-user="${esc(user.id)}">Revisar</button></td></tr>`).join('') : '<tr><td colspan="5" class="support-empty">No hay señales detectadas.</td></tr>';
+      $$('[data-suspect-user]', body).forEach(button => button.addEventListener('click', async () => { panel('users'); await loadUsers(); await loadUser(button.dataset.suspectUser); }));
+    }
+    async function loadUser(userId) {
+      selectedUserId = userId; const box = $('#userDetail'); box.innerHTML = '<div class="support-empty">Cargando ficha e historial…</div>';
+      const result = await api('supportGetUser', {userId}); if (!result.ok) throw new Error(result.error || 'No se pudo abrir la cuenta.');
+      const user = result.user; const reasons = user.riskReasons || [];
+      box.innerHTML = `<div class="support-panel-head"><div><p class="eyebrow">Ficha de cuenta</p><h2>${esc(user.username)}</h2><small class="support-muted">${esc(user.id)}</small></div><span class="${user.suspicious ? 'risk-label' : 'ok-label'}">${user.suspicious ? 'REVISAR' : 'SIN ALERTAS'}</span></div>
+        <div class="support-detail-grid">
+          <div class="support-detail"><small>Correo</small><strong>${esc(user.email || 'No configurado')}<br>${user.emailVerified ? 'Verificado' : 'No verificado'}</strong></div>
+          <div class="support-detail"><small>Saldo / no transferible</small><strong>${num(user.credits)} / ${num(user.nonTransferableCredits)}</strong></div>
+          <div class="support-detail"><small>Estado</small><strong>${esc(user.status)}${user.statusReason ? '<br>' + esc(user.statusReason) : ''}</strong></div>
+          <div class="support-detail"><small>Registrada</small><strong>${date(user.registeredAt)}</strong></div>
+          <div class="support-detail"><small>Última actividad</small><strong>${date(user.lastActivity)}</strong></div>
+          <div class="support-detail"><small>Referidos / canjes pendientes</small><strong>${num(user.referrals)} / ${num(user.pendingRedeems)}</strong></div>
+        </div>
+        ${reasons.length ? `<div class="support-recent-item risk-row" style="margin-top:12px"><strong class="risk-text">Señales · requiere revisión manual</strong><p>${reasons.map(esc).join('<br>')}</p></div>` : ''}
+        <div class="support-actions"><button class="btn btn-ghost btn-sm" id="markSuspicious">${user.manuallySuspicious ? 'Quitar marca sospechosa' : 'Marcar sospechosa'}</button><button class="btn btn-ghost btn-sm" id="banUser">${user.status === 'ACTIVA' ? 'Banear' : 'Reactivar cuenta'}</button><button class="btn btn-danger btn-sm" id="deleteUser" ${user.status === 'ELIMINADA' ? 'disabled' : ''}>Desactivar cuenta</button></div>
+        <div class="support-card" style="padding:14px;margin:12px 0"><h3>Ajustar créditos</h3><div class="support-two"><label class="support-field">Cantidad (+ suma / − resta)<input id="creditAdjustment" class="support-input" type="number" step="1" placeholder="Ej. 100 o -50"></label><label class="support-field">Motivo obligatorio<input id="creditReason" class="support-input" maxlength="250" placeholder="Ej. corrección por soporte"></label></div><button class="btn btn-primary btn-sm" id="adjustCredits">Aplicar ajuste auditado</button><p class="support-muted" style="font-size:.75rem">Límite ±1.000.000; no permite dejar saldo negativo.</p></div>
+        <h3>Historial reciente · más nuevo primero</h3><div class="support-recent">${(result.history || []).length ? result.history.map(item => `<article class="support-recent-item"><div class="support-flex"><strong>${esc(item.type)}</strong><small>${date(item.fecha)}</small></div><p>${esc(item.amount)} créditos · saldo ${num(item.balance)}</p></article>`).join('') : '<div class="support-empty">Sin movimientos.</div>'}</div>
+        <h3 style="margin-top:18px">Solicitudes de canje recientes</h3><div class="support-table-wrap"><table class="support-table"><thead><tr><th>Fecha</th><th>Paquete</th><th>Créditos</th><th>Estado</th></tr></thead><tbody>${(result.redeems || []).length ? result.redeems.map(item => `<tr class="${item.status === 'Pendiente' ? 'risk-row' : ''}"><td>${date(item.fecha)}</td><td>${esc(item.package)}</td><td>${num(item.credits)}</td><td>${esc(item.status)}</td></tr>`).join('') : '<tr><td colspan="4" class="support-empty">Sin solicitudes.</td></tr>'}</tbody></table></div>`;
+      $('#markSuspicious', box).addEventListener('click', async () => {
+        const enabled = !user.manuallySuspicious; const reason = enabled ? prompt('Motivo de la marca (se guarda en la auditoría):', reasons[0] || 'Actividad requiere revisión') : '';
+        if (enabled && reason === null) return;
+        const response = await api('supportSetSuspicious', {userId, enabled, reason:reason || ''}); if (!response.ok) return alert(response.error || 'No se pudo actualizar la marca.');
+        await loadUser(userId); await refreshAll();
+      });
+      $('#banUser', box).addEventListener('click', async () => {
+        const status = user.status === 'ACTIVA' ? 'BANEADA' : 'ACTIVA';
+        const reason = status === 'BANEADA' ? prompt('Motivo del baneo (obligatorio):') : '';
+        if (status === 'BANEADA' && !reason) return;
+        if (!confirm(status === 'BANEADA' ? `¿Banear a ${user.username}?` : `¿Reactivar a ${user.username}?`)) return;
+        const response = await api('supportSetAccountStatus', {userId, status, reason:reason || ''}); if (!response.ok) return alert(response.error || 'No se pudo cambiar el estado.');
+        await loadUser(userId); await refreshAll();
+      });
+      $('#deleteUser', box).addEventListener('click', async () => {
+        if (!confirm(`Desactivar permanentemente la cuenta ${user.username}? Se conservarán historial y registros de canjes para auditoría; no se borrará la hoja.`)) return;
+        const reason = prompt('Motivo de desactivación:'); if (!reason) return;
+        const response = await api('supportSetAccountStatus', {userId, status:'ELIMINADA', reason}); if (!response.ok) return alert(response.error || 'No se pudo desactivar.');
+        await loadUser(userId); await refreshAll();
+      });
+      $('#adjustCredits', box).addEventListener('click', async () => {
+        const amount = Number($('#creditAdjustment').value); const reason = $('#creditReason').value.trim();
+        if (!Number.isInteger(amount) || !amount || !reason) return alert('Indica una cantidad entera distinta de 0 y el motivo.');
+        if (!confirm(`¿Aplicar ${amount > 0 ? '+' : ''}${amount} créditos a ${user.username}? Se registrará en el historial.`)) return;
+        const response = await api('supportAdjustCredits', {userId, amount, reason}); if (!response.ok) return alert(response.error || 'No se pudo ajustar el saldo.');
+        await loadUser(userId); await refreshAll();
+      });
+    }
+    async function loadThreads() {
+      const box = $('#threadsList'); box.innerHTML = '<div class="support-empty">Cargando conversaciones…</div>';
+      const result = await api('supportListThreads'); if (!result.ok) throw new Error(result.error || 'No se pudieron cargar los chats.');
+      const threads = result.threads || []; if (!threads.length) { box.innerHTML = '<div class="support-empty">Todavía no hay chats.</div>'; return; }
+      box.innerHTML = threads.map(thread => `<button class="${thread.userId === selectedThreadId ? 'active' : ''}" data-thread="${esc(thread.userId)}"><strong>${esc(thread.username || 'Usuario')}</strong><br><small>${date(thread.lastDate)}</small><p style="margin:6px 0 0">${esc(String(thread.lastMessage || '').slice(0,85))}</p></button>`).join('');
+      $$('[data-thread]', box).forEach(button => button.addEventListener('click', () => loadChat(button.dataset.thread)));
+    }
+    async function loadChat(userId) {
+      selectedThreadId = userId; const result = await api('supportGetMessages', {userId}); if (!result.ok) throw new Error(result.error || 'No se pudo cargar la conversación.');
+      const msgs = result.messages || []; $('#chatTitle').textContent = `${msgs[0]?.username || 'Usuario'} · ${userId}`;
+      $('#chatMessages').innerHTML = msgs.map(item => `<article class="support-message ${item.sender === 'support' ? 'staff' : 'user'}"><small>${item.sender === 'support' ? 'Soporte' : esc(item.username || 'Usuario')} · ${date(item.fecha)}</small><div style="margin-top:6px">${esc(item.message)}</div></article>`).join('') || '<div class="support-empty">Sin mensajes.</div>';
+      $('#chatMessages').scrollTop = 0; await loadThreads();
+    }
+    async function loadNews() {
+      const result = await api('getNews'); if (!result.ok) throw new Error(result.error || 'No se pudieron cargar novedades.');
+      const items = result.news || []; $('#newsList').innerHTML = items.length ? items.map(item => `<article class="support-recent-item"><strong>${esc(item.title)}</strong><p>${esc(item.summary)}</p>${item.details ? `<p>${esc(item.details)}</p>` : ''}<small>${date(item.publishedAt)}</small></article>`).join('') : '<div class="support-empty">Sin novedades publicadas.</div>';
+    }
+    async function refreshAll() { try { await loadOverview(); if ($('#panel-users').classList.contains('active')) await loadUsers($('#userSearch').value.trim()); if ($('#panel-suspects').classList.contains('active')) await loadSuspects(); if ($('#panel-chats').classList.contains('active')) await loadThreads(); } catch(error) { alert(error.message || 'No se pudo actualizar.'); } }
+    $('#supportLogin').addEventListener('click', async () => {
+      supportKey = $('#supportKey').value.trim(); if (!supportKey) { message('#gateMessage','Escribe la contraseña adicional.'); return; }
+      message('#gateMessage','Verificando sesión, rol y contraseña…'); $('#supportLogin').disabled = true;
+      try { const result = await api('supportGetOverview'); if (!result.ok) throw new Error(result.error || 'Acceso denegado.'); showApp(); await loadOverview(); }
+      catch(error) { supportKey=''; message('#gateMessage',error.message || 'No se pudo verificar el acceso.'); }
+      finally { $('#supportLogin').disabled = false; }
+    });
+    $('#supportLogout').addEventListener('click', () => { supportKey=''; $('#supportKey').value=''; selectedUserId=''; $('#supportApp').classList.add('hidden'); $('#supportGate').classList.remove('hidden'); $('#supportLogout').classList.add('hidden'); message('#gateMessage','Sesión de Support cerrada.',true); });
+    $$('.support-nav button').forEach(button => button.addEventListener('click', () => panel(button.dataset.panel)));
+    $$('[data-refresh]').forEach(button => button.addEventListener('click', refreshAll));
+    $('#userSearch').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer=setTimeout(() => loadUsers($('#userSearch').value.trim()).catch(error => alert(error.message)), 250); });
+    $('#refreshNews').addEventListener('click', () => loadNews().catch(error => alert(error.message)));
+    $('#newsForm').addEventListener('submit', async event => {
+      event.preventDefault(); const payload={title:$('#newsTitle').value.trim(),summary:$('#newsSummary').value.trim(),details:$('#newsDetails').value.trim()};
+      try { const result=await api('supportPublishNews',payload); if(!result.ok) throw new Error(result.error || 'No se pudo publicar.'); $('#newsForm').reset(); message('#newsMessage',result.message,true); await loadNews(); }
+      catch(error) { message('#newsMessage',error.message || 'Error al publicar.'); }
+    });
+    if (!token) message('#gateMessage','Primero inicia sesión en PrizGames; esta consola valida tu rol desde el servidor.');
+    if (!apiUrl) message('#gateMessage','Falta configurar API_URL en config.js.');
+  })();
+  </script>
+</body>
+</html>
