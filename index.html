@@ -112,7 +112,7 @@
         </div>
         <p class="auth-note">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="vertical-align:-2px"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
-          <span><strong>Aviso:</strong> Las cuentas sin actividad (sin login ni tareas) por más de <strong>30 días</strong> serán eliminadas automáticamente junto con su puntuación.</span>
+          <span><strong>Aviso:</strong> Las cuentas sin correo verificado se eliminan a los <strong>7 días</strong>. Las cuentas verificadas sin actividad por más de <strong>30 días</strong> también se eliminan automáticamente.</span>
         </p>
       </section>
 
@@ -221,7 +221,7 @@
 
           <div class="terms-note">
             <span class="terms-icon">ℹ️</span>
-            <p>Al registrarte aceptas que las cuentas inactivas por más de <strong>30 días</strong> se eliminan automáticamente (cuenta y puntuación).</p>
+            <p>Debes agregar y verificar un correo para ganar, usar, transferir, recibir o canjear créditos. Las cuentas sin correo verificado se eliminan automáticamente a los <strong>7 días</strong>. Las cuentas verificadas inactivas por más de <strong>30 días</strong> también se eliminan.</p>
           </div>
 
           <p class="form-error" id="registerError" role="alert"></p>
@@ -359,6 +359,14 @@
 
         <!-- ========== DASHBOARD VIEW ========== -->
         <section id="view-dashboard" class="view active">
+          <div class="notice-bar" id="emailVerificationBanner" style="margin-bottom:16px;">
+            <span class="notice-icon">✉️</span>
+            <div style="flex:1;">
+              <strong id="emailVerificationTitle">Correo no verificado</strong>
+              <p id="emailVerificationText" style="margin:4px 0 0; opacity:.9;">Agrega y verifica un correo para ganar, usar, transferir, recibir o canjear créditos.</p>
+            </div>
+            <button class="btn btn-sm btn-primary" type="button" data-view-goto="profile">Verificar correo</button>
+          </div>
           <div class="welcome-banner glass">
             <div class="welcome-banner-copy">
               <p class="eyebrow"><span class="eyebrow-line"></span>BIENVENIDO DE VUELTA</p>
@@ -531,7 +539,7 @@
                 <span class="earn-badge">Video</span>
               </div>
               <h4 class="earn-card-title">Ver anuncio</h4>
-              <p class="earn-card-desc">Completa el anuncio para reclamar créditos. Se aplica un tiempo mínimo de 1 minuto entre recompensas.</p>
+              <p class="earn-card-desc">Completa el anuncio para reclamar créditos. Se aplica un tiempo mínimo de 3 minutos entre recompensas.</p>
               <div class="earn-reward">
                 <span class="earn-reward-amount"><span id="earnRewardAd">—</span></span>
                 <span class="earn-reward-label">créditos</span>
@@ -556,7 +564,7 @@
                 <span class="btn-text">Cargando configuración...</span>
                 <span class="btn-spinner"></span>
               </button>
-              <p class="earn-cooldown" id="adCooldownMsg">Completa el anuncio para reclamar. Se aplica un tiempo mínimo de 1 minuto entre recompensas.</p>
+              <p class="earn-cooldown" id="adCooldownMsg">Completa el anuncio para reclamar. Se aplica un tiempo mínimo de 3 minutos entre recompensas.</p>
             </div>
 
             <!-- Hourly bonus / banner ad -->
@@ -699,7 +707,8 @@
                 <li>Los créditos se acreditan al completar la acción (anuncio visto completo, bonus reclamado, misión).</li>
                 <li>Cuando ganas créditos por anuncios o misiones, tu padrino recibe automáticamente el <strong class="accent"><span class="js-referral-rate">5%</span> de por vida</strong> como comisión.</li>
                 <li>Los bonos de bienvenida por referido se otorgan una sola vez al registrarte con un código válido.</li>
-                <li>La actividad (login o tarea) mantiene tu cuenta activa. <strong>+30 días sin actividad = eliminación automática.</strong></li>
+                <li>Para ganar, usar, transferir, recibir o canjear créditos necesitas un <strong>correo verificado</strong>. Las cuentas sin verificar se eliminan a los <strong>7 días</strong>.</li>
+                <li>La actividad (login o tarea) mantiene activa tu cuenta verificada. <strong>+30 días sin actividad = eliminación automática.</strong></li>
               </ul>
             </div>
           </div>
@@ -851,6 +860,30 @@
                     </tr>
                   </thead>
                   <tbody id="rankReferrersTable">
+                    <tr><td colspan="3" class="table-empty">Cargando...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel glass">
+              <div class="panel-header">
+                <div>
+                  <p class="panel-eyebrow">Constancia</p>
+                  <h3 class="panel-title">Rachas activas</h3>
+                </div>
+                <span class="panel-pill">Días consecutivos</span>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Usuario</th>
+                      <th>Días</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rankStreaksTable">
                     <tr><td colspan="3" class="table-empty">Cargando...</td></tr>
                   </tbody>
                 </table>
@@ -1015,6 +1048,10 @@
               <p class="profile-email" id="profileEmail">Correo de recuperación sin configurar</p>
               <div class="profile-meta">
                 <div class="profile-meta-row">
+                  <span class="pm-label">Estado de correo</span>
+                  <span class="pm-value warn-text" id="profileVerificationState">Correo no verificado</span>
+                </div>
+                <div class="profile-meta-row">
                   <span class="pm-label">ID de usuario</span>
                   <span class="pm-value mono" id="profileId">-</span>
                 </div>
@@ -1064,10 +1101,17 @@
                   </div>
                 </div>
                 <div class="pib warn">
+                  <div class="pib-icon">✉️</div>
+                  <div>
+                    <strong>Correo verificado obligatorio para créditos</strong>
+                    <p>Solo las cuentas con correo verificado pueden ganar, usar, transferir, recibir o canjear créditos. Las cuentas sin correo verificado se eliminan a los <strong>7 días</strong>.</p>
+                  </div>
+                </div>
+                <div class="pib warn">
                   <div class="pib-icon">⏳</div>
                   <div>
-                    <strong>Política de inactividad (30 días)</strong>
-                    <p>Si no inicias sesión ni realizas tareas por más de <strong>30 días</strong>, tu cuenta y toda tu puntuación serán eliminadas automáticamente.</p>
+                    <strong>Inactividad (30 días, cuentas verificadas)</strong>
+                    <p>Si no inicias sesión ni realizas tareas por más de <strong>30 días</strong>, tu cuenta y puntuación pueden eliminarse automáticamente.</p>
                   </div>
                 </div>
                 <div class="pib">
@@ -1085,7 +1129,7 @@
                     <h3 class="panel-title">Correo de recuperación</h3>
                   </div>
                 </div>
-                <p class="field-hint">Añade y verifica un correo para poder recuperar tu cuenta. Si no llega el código, revisa Spam y Promociones; los errores de envío aparecerán aquí.</p>
+                <p class="field-hint">Añade y verifica un correo para poder recuperar tu cuenta y <strong>activar créditos, regalos y canjes</strong>. Sin verificación, no podrás ganar/usar/transferir/recibir créditos y la cuenta se eliminará a los 7 días. Si no llega el código, revisa Spam y Promociones.</p>
                 <div class="form-group">
                   <label class="label" for="profileRecoveryEmail">Correo electrónico</label>
                   <input class="input" type="email" id="profileRecoveryEmail" autocomplete="email" placeholder="tu@correo.com" required />

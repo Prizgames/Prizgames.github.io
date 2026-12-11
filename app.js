@@ -35,7 +35,8 @@ const API_CACHE_INVALIDATIONS = {
   claimShortenerTask: ['getMyHistory', 'getRankings', 'getCommunityPool'],
   createRedeem: ['getMyHistory', 'getMyRedeems', 'getRecentRedeems', 'getRankings', 'getSupportMessages'],
   sendGift: ['getMyHistory', 'getRankings', 'getCommunityPool'],
-  sendSupportMessage: ['getSupportMessages']
+  sendSupportMessage: ['getSupportMessages'],
+  votePoll: ['getNews']
 };
 const USER_SCOPED_CACHE_ACTIONS = new Set(['getMyHistory', 'getMyRedeems', 'getSupportMessages']);
 
@@ -75,7 +76,8 @@ const state = {
   shortenerTaskStatusLoaded: false,
   shortenerTaskStatusError: '',
   shortenerRewardProcessing: false,
-  supportRefreshPromise: null
+  supportRefreshPromise: null,
+  pollVotes: null
 };
 let adBlockDetected = false;
 let adBlockMonitorTimer = null;
@@ -289,6 +291,7 @@ async function api(action, payload = {}, cacheOptions = {}) {
 function saveSession(token, user) {
   state.token = token;
   state.user = user;
+  state.pollVotes = null;
   localStorage.setItem(STORAGE_KEYS.token, token);
   localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
 }
@@ -304,6 +307,7 @@ function clearSession() {
   clearUserApiCache(state.user && state.user.id);
   state.token = null;
   state.user = null;
+  state.pollVotes = null;
   localStorage.removeItem(STORAGE_KEYS.token);
   localStorage.removeItem(STORAGE_KEYS.user);
 }
@@ -595,6 +599,68 @@ function initAuthUI() {
   }
 }
 /* ====== RENDER USER / CONFIG ====== */
+function emailVerificationState_() {
+  const u = state.user || {};
+  if (u.emailVerified) {
+    return { verified: true, label: 'Correo verificado', detail: 'Tu correo está verificado. Ya puedes ganar, usar, transferir y canjear créditos.' };
+  }
+  if (u.email) {
+    const deadline = u.verificationDeadline ? new Date(u.verificationDeadline) : null;
+    const msLeft = deadline ? (deadline.getTime() - Date.now()) : null;
+    const daysLeft = msLeft === null ? null : Math.max(0, Math.ceil(msLeft / (24 * 60 * 60 * 1000)));
+    return {
+      verified: false,
+      label: 'Correo agregado, sin verificar',
+      detail: 'Verifica tu correo para activar créditos y canjes.' + (daysLeft !== null ? ` Si no lo verificas, la cuenta se elimina automáticamente en ${daysLeft} día(s).` : '')
+    };
+  }
+  return {
+    verified: false,
+    label: 'Correo no verificado',
+    detail: 'Agrega y verifica un correo para ganar, usar, transferir, recibir o canjear créditos. Las cuentas sin verificar se eliminan a los 7 días.'
+  };
+}
+
+function renderEmailVerificationState() {
+  const status = emailVerificationState_();
+  const banner = $('#emailVerificationBanner');
+  const title = $('#emailVerificationTitle');
+  const text = $('#emailVerificationText');
+  const profileState = $('#profileVerificationState');
+  if (title) title.textContent = status.label;
+  if (text) text.textContent = status.detail;
+  if (banner) {
+    banner.classList.toggle('is-verified', status.verified);
+    banner.classList.toggle('is-pending', !status.verified);
+  }
+  if (profileState) {
+    profileState.textContent = status.label;
+    profileState.className = 'pm-value ' + (status.verified ? 'accent' : 'warn-text');
+  }
+  const actionButtons = ['#watchAdBtn', '#claimHourlyBtn', '#claimDailyBtn', '#claimStreakBtn', '#openRedeemBtn', '#sendGiftBtn'];
+  actionButtons.forEach(selector => {
+    const el = $(selector);
+    if (!el) return;
+    el.dataset.requiresVerifiedEmail = 'true';
+  });
+  $$('.shortener-claim-btn').forEach(btn => { btn.dataset.requiresVerifiedEmail = 'true'; });
+}
+
+function requireVerifiedEmailForAction_() {
+  if (state.user && state.user.emailVerified) return true;
+  const status = emailVerificationState_();
+  toast(status.detail, 'error', 5000);
+  const target = $('#profileRecoveryEmail');
+  if (target) {
+    navigateTo('profile');
+    setTimeout(() => {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.focus({ preventScroll: true });
+    }, 120);
+  }
+  return false;
+}
+
 function renderUser() {
   const u = state.user;
   if (!u) return;
@@ -613,7 +679,7 @@ function renderUser() {
   $('#profileUsername').textContent = u.username || '-';
   $('#profileEmail').textContent = u.email
     ? `${u.email} · ${u.emailVerified ? 'verificado' : 'sin verificar'}`
-    : 'Correo de recuperación sin configurar';
+    : 'Correo no verificado o agregado';
   const recoveryEmail = $('#profileRecoveryEmail');
   if (recoveryEmail && document.activeElement !== recoveryEmail) recoveryEmail.value = u.email || '';
   $('#profileId').textContent = u.id || '-';
@@ -631,6 +697,7 @@ function renderUser() {
   $('#refEarningsTotal').textContent = formatNumber(u.referralEarnings || 0);
   $('#refEarningsPending').textContent = formatNumber(u.referralPending || 0);
   renderStreakProgress();
+  renderEmailVerificationState();
 
   // Referral link
   const link = buildReferralLink(u.referralCode);
@@ -665,7 +732,7 @@ function renderConfig() {
   const adMessage = $('#adCooldownMsg');
   if (adMessage) {
     adMessage.textContent = adRewardEnabled
-      ? 'Completa el anuncio para reclamar. Se aplica un tiempo mínimo de 1 minuto entre recompensas.'
+      ? 'Completa el anuncio para reclamar. Se aplica un tiempo mínimo de 3 minutos entre recompensas.'
       : 'La recompensa de video está desactivada por configuración.';
   }
   Object.keys(c.shortenerTasks || {}).forEach(tier => {
@@ -727,6 +794,7 @@ function renderShortenerTaskUI() {
 }
 
 function startShortenerTask(tier) {
+  if (!requireVerifiedEmailForAction_()) return;
   const link = getConfiguredShortenerTaskLink(tier);
   if (!isValidShortenerTaskLink(tier, link)) {
     toast('El enlace de este acortador aún no está configurado.', 'error');
@@ -846,12 +914,12 @@ async function loadPublicConfig() {
 
 function defaultPackages() {
   return [
-    { id: 'rbx10',  amount: 10,  credits: 1643,  label: '10 Robux' },
-    { id: 'rbx40',  amount: 40,  credits: 5915, label: '40 Robux' },
-    { id: 'rbx80',  amount: 80,  credits: 11172,  label: '80 Robux' },
-    { id: 'rbx100', amount: 100, credits: 13800, label: '100 Robux' },
-    { id: 'rbx200', amount: 200, credits: 26284, label: '200 Robux' },
-    { id: 'rbx400', amount: 400, credits: 49281,label: '400 Robux' },
+    { id: 'rbx10',  amount: 10,  credits: 3633,  label: '10 Robux' },
+    { id: 'rbx40',  amount: 40,  credits: 13073, label: '40 Robux' },
+    { id: 'rbx80',  amount: 80,  credits: 24691, label: '80 Robux' },
+    { id: 'rbx100', amount: 100, credits: 30498, label: '100 Robux' },
+    { id: 'rbx200', amount: 200, credits: 58088, label: '200 Robux' },
+    { id: 'rbx400', amount: 400, credits: 108912, label: '400 Robux' },
     { id: 'mc1720', game: 'Minecraft', amount: 1720, credits: 61830, label: '1,720 Minecoins', icon: 'icon-canj/512x512.png' },
     { id: 'mc3500', game: 'Minecraft', amount: 3500, credits: 123660, label: '3,500 Minecoins', icon: 'icon-canj/512x512.png' }
   ];
@@ -1002,7 +1070,8 @@ async function handleVerifyProfileEmail(event) {
     updateStoredUser({ ...state.user, email: res.user.email, emailVerified: res.user.emailVerified });
     renderUser();
     $('#profileEmailCode').value = '';
-    status.textContent = res.message || 'Correo verificado y guardado.';
+    status.textContent = res.message || 'Correo verificado y guardado. Ya puedes usar tus créditos.';
+  toast(status.textContent, 'success');
   } catch (err) {
     error.textContent = err.message || 'Error de conexión.';
   } finally {
@@ -1352,6 +1421,7 @@ function startAdBlockMonitor() {
 }
 
 async function startAdFlow() {
+  if (!requireVerifiedEmailForAction_()) return;
   if (!state.config || state.config.adRewardEnabled !== true) {
     const msg = $('#adCooldownMsg');
     if (msg) msg.textContent = 'La recompensa de video está desactivada por configuración.';
@@ -1657,6 +1727,7 @@ function loadBannerScript() {
 }
 
 async function startBannerFlow() {
+  if (!requireVerifiedEmailForAction_()) return;
   if (adBlockDetected) { toast('Desactiva el bloqueador de anuncios para continuar.', 'error'); showAdblockOverlay(true); return; }
   if (getHourlyNext() > Date.now()) { syncHourlyUI(); return; }
   if (bannerFlowState.active) return;
@@ -1978,6 +2049,7 @@ function syncActivityMissionUI() {
 }
 
 async function handleClaimDailyMission(missionId, btnId, msgId, storageKey, syncFn, isWeekly) {
+  if (!requireVerifiedEmailForAction_()) return;
   const btn = document.getElementById(btnId);
   const msg = document.getElementById(msgId);
   if (msg) msg.textContent = '';
@@ -2071,6 +2143,7 @@ function renderPackages() {
 
 /* ====== MODAL CANJE ====== */
 function openRedeemModal(pkg) {
+  if (!requireVerifiedEmailForAction_()) return;
   state.pendingRedeemPackage = pkg;
   $('#redeemPackageId').value = pkg.id;
   const packageLabel = pkg.label || (pkg.amount + ' ' + (pkg.game === 'Minecraft' ? 'Minecoins' : 'Robux'));
@@ -2106,6 +2179,11 @@ async function handleRedeemSubmit(e) {
   e.preventDefault();
   const errEl = $('#redeemError');
   errEl.textContent = '';
+
+  if (!requireVerifiedEmailForAction_()) {
+    errEl.textContent = 'Debes verificar tu correo antes de solicitar un canje.';
+    return;
+  }
 
   const pkg = state.pendingRedeemPackage;
   if (!pkg) { errEl.textContent = 'Selecciona un paquete.'; return; }
@@ -2258,6 +2336,34 @@ function renderRankReferrers(rows) {
   fitRankingContent();
 }
 
+function renderRankStreaks(rows) {
+  const tbody = $('#rankStreaksTable');
+  if (!tbody) return;
+  if (!rows || !rows.length) {
+    tbody.innerHTML = '<tr><td colspan="3" class="table-empty">Todavía no hay rachas activas.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((u, i) => {
+    const rank = i + 1;
+    const rankClass = rank === 1 ? 'top1' : rank === 2 ? 'top2' : rank === 3 ? 'top3' : '';
+    const username = String(u.username || 'Usuario');
+    const streakDays = Number(u.streakDays || 0);
+    return `
+      <tr>
+        <td class="t-rank ${rankClass}">#${rank}</td>
+        <td>
+          <div class="t-user">
+            <img class="t-avatar" src="${escapeHtml(u.avatar || 'ft-perfils/avatar1.svg')}" alt="Avatar">
+            <span class="t-name rank-username" data-full-name="${escapeHtml(username)}" title="${escapeHtml(username)}">${escapeHtml(username)}</span>
+          </div>
+        </td>
+        <td><strong class="rank-value" data-number="${escapeHtml(String(streakDays))}" data-full-value="${escapeHtml(formatNumber(streakDays))}" title="${escapeHtml(formatNumber(streakDays) + ' días')}">${formatNumber(streakDays)}</strong></td>
+      </tr>
+    `;
+  }).join('');
+  fitRankingContent();
+}
+
 async function refreshCommunityPool() {
   const progress = $('#communityPoolProgress');
   if (!progress) return;
@@ -2305,6 +2411,7 @@ async function refreshRankings(forceRefresh = false) {
     hasCachedData = true;
     renderRankCredits(res.topCredits || []);
     renderRankReferrers(res.topReferrers || []);
+    renderRankStreaks(res.topStreaks || []);
   };
   try {
     const res = await api('getRankings', {}, {
@@ -2319,6 +2426,7 @@ async function refreshRankings(forceRefresh = false) {
     const msg = `<tr><td colspan="3" class="table-empty">No se pudieron cargar los rankings.</td></tr>`;
     if ($('#rankCreditsTable')) $('#rankCreditsTable').innerHTML = msg;
     if ($('#rankReferrersTable')) $('#rankReferrersTable').innerHTML = msg;
+    if ($('#rankStreaksTable')) $('#rankStreaksTable').innerHTML = msg;
   }
 }
 
@@ -2517,7 +2625,7 @@ async function refreshMyRedeems(forceRefresh = false) {
   }
 }
 
-function renderNews(items) {
+function renderNews(items, pollVotes = state.pollVotes) {
   const container = $('#newsList');
   if (!container) return;
   if (!items || !items.length) {
@@ -2533,13 +2641,87 @@ function renderNews(items) {
       <h4 class="news-title">${escapeHtml(item.title || 'Novedad')}</h4>
       <p class="news-summary">${escapeHtml(item.summary || '')}</p>
       ${item.details ? `<p class="news-details">${escapeHtml(item.details)}</p>` : ''}
+      ${item.poll ? renderNewsPoll(item, pollVotes) : ''}
     </article>
   `).join('');
+  container.querySelectorAll('.news-poll-form').forEach(form => {
+    form.addEventListener('submit', submitNewsPollVote);
+  });
+}
+
+function renderNewsPoll(item, pollVotes) {
+  const poll = item.poll;
+  const choices = Array.isArray(poll.options) ? poll.options : [];
+  const totalVotes = Number(poll.totalVotes || 0);
+  const hasVoteStatus = pollVotes !== null;
+  const hasVoted = hasVoteStatus && Object.prototype.hasOwnProperty.call(pollVotes || {}, item.id);
+  const canVote = Boolean(state.token && hasVoteStatus && !hasVoted);
+  const selectedOption = hasVoted ? String(pollVotes[item.id]) : '';
+  const options = choices.map(option => {
+    const optionIndex = String(option.id);
+    const votes = Number(option.votes || 0);
+    const percentage = totalVotes > 0 ? Math.round(votes / totalVotes * 100) : 0;
+    return `
+      <label class="news-poll-option${selectedOption === optionIndex ? ' selected' : ''}">
+        <input type="radio" name="poll-${escapeHtml(item.id)}" value="${escapeHtml(optionIndex)}" ${selectedOption === optionIndex ? 'checked' : ''} ${canVote ? 'required' : 'disabled'}>
+        <span class="news-poll-choice">${escapeHtml(option.label)}</span>
+        <span class="news-poll-count">${formatNumber(votes)} · ${percentage}%</span>
+        <span class="news-poll-bar" aria-hidden="true"><span style="width:${percentage}%"></span></span>
+      </label>
+    `;
+  }).join('');
+  const message = !state.token
+    ? 'Inicia sesión para participar en esta encuesta.'
+    : !hasVoteStatus
+      ? 'No se pudo comprobar tu voto. Actualiza las novedades para intentarlo de nuevo.'
+      : hasVoted
+        ? 'Tu voto ya está registrado y no se puede cambiar.'
+        : 'Puedes votar una sola vez por cuenta.';
+  return `
+    <section class="news-poll" aria-label="Encuesta">
+      <h5 class="news-poll-question">${escapeHtml(poll.question || 'Encuesta')}</h5>
+      <p class="news-poll-total">${formatNumber(totalVotes)} ${totalVotes === 1 ? 'voto' : 'votos'}</p>
+      <form class="news-poll-form" data-poll-id="${escapeHtml(item.id)}">
+        <div class="news-poll-options">${options}</div>
+        <div class="news-poll-footer">
+          <button class="btn btn-primary btn-sm" type="submit" ${canVote ? '' : 'disabled'}>Enviar voto</button>
+          <span class="news-poll-status" role="status">${escapeHtml(message)}</span>
+        </div>
+      </form>
+    </section>
+  `;
+}
+
+async function submitNewsPollVote(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const selected = form.querySelector('input[type="radio"]:checked');
+  if (!selected) {
+    toast('Selecciona una opción antes de votar.', 'error');
+    return;
+  }
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  button.textContent = 'Registrando...';
+  try {
+    const response = await api('votePoll', {
+      pollId: form.dataset.pollId,
+      optionIndex: Number(selected.value)
+    });
+    if (!response.ok) throw new Error(response.error || 'No se pudo registrar tu voto.');
+    toast(response.message || 'Tu voto quedó registrado.', 'success');
+    await loadNews(true);
+  } catch (error) {
+    toast(error.message || 'No se pudo registrar tu voto.', 'error');
+    if (/ya votaste/i.test(String(error.message || ''))) await loadNews(true);
+  } finally {
+    if (button.isConnected) button.disabled = false;
+  }
 }
 
 async function loadNews(forceRefresh = false) {
   const renderCachedNews = response => {
-    if (response.ok) renderNews(response.news || []);
+    if (response.ok) renderNews(response.news || [], state.pollVotes);
   };
   try {
     const response = await api('getNews', {}, {
@@ -2547,7 +2729,18 @@ async function loadNews(forceRefresh = false) {
       onCache: renderCachedNews
     });
     if (!response.ok) throw new Error(response.error || 'No se pudieron cargar las novedades.');
-    renderCachedNews(response);
+    if (state.token) {
+      const votesResponse = await api('getMyPollVotes');
+      if (!votesResponse.ok) {
+        state.pollVotes = null;
+        renderNews(response.news || [], null);
+        throw new Error(votesResponse.error || 'No se pudo comprobar tu voto.');
+      }
+      state.pollVotes = votesResponse.votes || {};
+    } else {
+      state.pollVotes = {};
+    }
+    renderNews(response.news || [], state.pollVotes);
   } catch (error) {
     console.warn('news load error', error);
     const container = $('#newsList');
@@ -2768,6 +2961,10 @@ async function handleGiftSubmit(e) {
   e.preventDefault();
   const errEl = $('#giftError');
   errEl.textContent = '';
+  if (!requireVerifiedEmailForAction_()) {
+    errEl.textContent = 'Debes verificar tu correo antes de enviar o recibir créditos.';
+    return;
+  }
   const to = $('#giftTo').value.trim();
   const amount = Math.floor(Number($('#giftAmount').value));
   if (!to) { errEl.textContent = 'Indica el usuario destino.'; return; }
