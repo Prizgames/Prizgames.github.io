@@ -35,20 +35,24 @@
   <div class="bg-grid"></div>
 
   <!-- Adblock blocker overlay -->
-  <div id="adblockOverlay" class="adblock-overlay hidden" aria-hidden="true">
+  <div id="adblockOverlay" class="adblock-overlay hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="adblockTitle">
     <div class="adblock-card">
       <div class="adblock-icon">!</div>
-      <h2 class="adblock-title">Bloqueador de anuncios detectado</h2>
+      <h2 class="adblock-title" id="adblockTitle">Bloqueador de anuncios detectado</h2>
       <p class="adblock-text">
-        PrizGames se mantiene gracias a los anuncios. Para continuar usando la plataforma,
-        desactiva tu bloqueador de anuncios (AdBlock, uBlock, Brave Shields, etc.) para este sitio y recarga la página.
+        PrizGames se mantiene gracias a los anuncios. Detectamos que los anuncios no cargan,
+        ya sea por una extensión (AdBlock, uBlock, Brave Shields…) o por un bloqueo DNS
+        (Pi-hole, NextDNS, AdGuard DNS, DNS del router…).
+        Desactiva el bloqueo para este sitio y podrás seguir usando la plataforma.
       </p>
       <div class="adblock-steps">
-        <div class="adblock-step"><span>1</span> Desactiva el bloqueador en <strong>prizgames.github.io</strong></div>
-        <div class="adblock-step"><span>2</span> Recarga la página</div>
+        <div class="adblock-step"><span>1</span> Desactiva el bloqueador para <strong id="adblockHost">este sitio</strong> y los dominios de anuncios</div>
+        <div class="adblock-step"><span>2</span> Si usas DNS filtrado, añade este sitio a la lista de permitidos</div>
+        <div class="adblock-step"><span>3</span> Pulsa <strong>“Ya lo desactivé”</strong>; no hace falta recargar</div>
       </div>
-      <button class="btn btn-primary" id="adblockRetryBtn">Ya lo desactivé, recargar</button>
-      <p class="adblock-note">Si crees que es un error, prueba en una ventana de incógnito sin extensiones.</p>
+      <button class="btn btn-primary" id="adblockRetryBtn">Ya lo desactivé, comprobar</button>
+      <p class="adblock-status" id="adblockStatus" role="status" aria-live="polite"></p>
+      <p class="adblock-note">Comprobamos automáticamente cada pocos segundos. Si crees que es un error, prueba en una ventana de incógnito sin extensiones.</p>
     </div>
   </div>
 
@@ -94,7 +98,7 @@
         </h1>
         <p class="auth-subtitle">
           Completa misiones, mira anuncios y gana créditos para canjear por
-          <strong>Robux</strong> y más monedas. Sistema de referidos con <span class="accent">3% de por vida</span>.
+          <strong>Robux</strong> y más monedas. Sistema de referidos con <span class="accent"><span class="js-referral-rate">5%</span> de por vida</span>.
         </p>
         <div class="auth-perks">
           <div class="perk">
@@ -103,7 +107,7 @@
           </div>
           <div class="perk">
             <span class="perk-icon">🎁</span>
-            <div><strong>+45 créditos</strong><small>Por registrarte con referido; no transferibles</small></div>
+            <div><strong>+<span class="js-welcome-bonus">45</span> créditos</strong><small>Por registrarte con referido; no transferibles</small></div>
           </div>
         </div>
         <p class="auth-note">
@@ -193,7 +197,7 @@
             <p class="field-hint">Debe comenzar con una letra y tener al menos 6 caracteres. La contraseña se guarda exactamente como la escribes, incluidos ceros al final.</p>
           </div>
           <div class="form-group">
-            <label class="label" for="regReferral">Código de referido <span class="muted">(opcional, +45 créditos no transferibles)</span></label>
+            <label class="label" for="regReferral">Código de referido <span class="muted">(opcional, +<span class="js-welcome-bonus">45</span> créditos no transferibles)</span></label>
             <div class="input-wrap">
               <span class="input-icon">🎟</span>
               <input class="input" type="text" id="regReferral" name="referral" placeholder="Ej: ABCD1234" maxlength="20" />
@@ -355,7 +359,7 @@
             <div class="welcome-banner-copy">
               <p class="eyebrow"><span class="eyebrow-line"></span>BIENVENIDO DE VUELTA</p>
               <h3 class="welcome-title">Hola, <span id="dashUsername" class="accent">Jugador</span> 👋</h3>
-              <p class="welcome-text">Acumula créditos con misiones y anuncios, y canjéalos por <strong>monedas</strong> (como Robux). Invita amigos y gana el <strong>3% de por vida</strong> de lo que generen.</p>
+              <p class="welcome-text">Acumula créditos con misiones y anuncios, y canjéalos por <strong>monedas</strong> (como Robux). Invita amigos y gana el <strong><span class="js-referral-rate">5%</span> de por vida</strong> de lo que generen.</p>
               <div class="welcome-actions">
                 <button class="btn btn-primary" data-view-goto="earn">Ganar créditos</button>
                 <button class="btn btn-ghost" data-view-goto="shop">Ver tienda</button>
@@ -689,7 +693,7 @@
               <h4 class="info-panel-title">Cómo funcionan los créditos y los referidos</h4>
               <ul class="info-list">
                 <li>Los créditos se acreditan al completar la acción (anuncio visto completo, bonus reclamado, misión).</li>
-                <li>Cuando ganas créditos por anuncios o misiones, tu padrino recibe automáticamente el <strong class="accent">3% de por vida</strong> como comisión.</li>
+                <li>Cuando ganas créditos por anuncios o misiones, tu padrino recibe automáticamente el <strong class="accent"><span class="js-referral-rate">5%</span> de por vida</strong> como comisión.</li>
                 <li>Los bonos de bienvenida por referido se otorgan una sola vez al registrarte con un código válido.</li>
                 <li>La actividad (login o tarea) mantiene tu cuenta activa. <strong>+30 días sin actividad = eliminación automática.</strong></li>
               </ul>
@@ -882,7 +886,7 @@
             <div>
               <p class="eyebrow"><span class="eyebrow-line"></span>SISTEMA DE REFERIDOS</p>
               <h3 class="section-title">Invita y gana de por vida</h3>
-              <p class="section-sub">Comparte tu código. Tu invitado recibe <strong>+45 créditos no transferibles</strong> al registrarse y tú ganas el <strong class="accent">3% de por vida</strong> de cada crédito que genere.</p>
+              <p class="section-sub">Comparte tu código. Tu invitado recibe <strong>+<span class="js-welcome-bonus">45</span> créditos no transferibles</strong> al registrarse y tú ganas el <strong class="accent"><span class="js-referral-rate">5%</span> de por vida</strong> de cada crédito que genere.</p>
             </div>
           </div>
 
@@ -911,11 +915,11 @@
                 <span class="ref-stat-label">Referidos totales</span>
               </div>
               <div class="ref-stat">
-                <span class="ref-stat-value accent">3%</span>
+                <span class="ref-stat-value accent js-referral-rate">5%</span>
                 <span class="ref-stat-label">Comisión de por vida</span>
               </div>
               <div class="ref-stat">
-                <span class="ref-stat-value">+45</span>
+                <span class="ref-stat-value">+<span class="js-welcome-bonus">45</span></span>
                 <span class="ref-stat-label">Bono para tu invitado</span>
               </div>
             </div>
@@ -946,8 +950,8 @@
             <div>
               <h4 class="info-panel-title">Reglas del sistema de referidos</h4>
               <ul class="info-list">
-                <li>El bono de <strong>+45 créditos</strong> se aplica una sola vez al nuevo usuario cuando se registra con un código válido y no se puede regalar ni transferir a otra cuenta.</li>
-                <li>La comisión del <strong>3%</strong> se calcula sobre los créditos que tu referido gane por <strong>anuncios, bonus horario y misiones</strong>; las fracciones se acumulan hasta completar un crédito.</li>
+                <li>El bono de <strong>+<span class="js-welcome-bonus">45</span> créditos</strong> se aplica una sola vez al nuevo usuario cuando se registra con un código válido y no se puede regalar ni transferir a otra cuenta.</li>
+                <li>La comisión del <strong class="js-referral-rate">5%</strong> se calcula sobre los créditos que tu referido gane por <strong>anuncios, bonus horario y misiones</strong>; las fracciones se acumulan hasta completar un crédito.</li>
                 <li>La comisión es <strong>de por vida</strong> mientras ambas cuentas existan y estén activas.</li>
                 <li>No se permite auto-referirse ni crear cuentas falsas. El administrador puede ajustar saldos en caso de abuso.</li>
               </ul>

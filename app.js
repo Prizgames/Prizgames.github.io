@@ -78,8 +78,26 @@ const state = {
   supportRefreshPromise: null
 };
 let adBlockDetected = false;
+let adBlockMonitorTimer = null;
+let adBlockCheckPromise = null;
+let adBlockNetworkCache = { at: 0, blocked: false };
+let adBlockNetworkStrikes = 0;
+let imaSdkLoaderPromise = null;
+const ADBLOCK_RECHECK_MS = 3000;
+const ADBLOCK_NETWORK_CACHE_MS = 15000;
+const ADBLOCK_PROBE_TIMEOUT_MS = 6000;
+const ADBLOCK_NETWORK_STRIKES_REQUIRED = 2;
+const ADBLOCK_CONTROL_URLS = [
+  'https://www.gstatic.com/generate_204',
+  'https://www.cloudflare.com/cdn-cgi/trace'
+];
+const ADBLOCK_GENERIC_AD_URLS = [
+  'https://pagead2.googlesyndication.com/',
+  'https://securepubads.g.doubleclick.net/',
+  'https://imasdk.googleapis.com/'
+];
 const SUPPORT_POLL_INTERVAL_MS = 15000;
-const COMMUNITY_POOL_POLL_INTERVAL_MS = 30000;
+const COMMUNITY_POOL_POLL_INTERVAL_MS = 60000;
 let deferredInstallPrompt = null;
 let socialBarLoaded = false;
 
@@ -249,6 +267,14 @@ async function api(action, payload = {}, cacheOptions = {}) {
     handleLogout(true);
     const loginError = $('#loginError');
     if (loginError) loginError.textContent = banMessage;
+  }
+
+  if (data && data.ok === false && state.token &&
+      /sesi[oó]n inv[aá]lida/i.test(String(data.error || ''))) {
+    const sessionMessage = String(data.error);
+    handleLogout(true);
+    const loginError = $('#loginError');
+    if (loginError) loginError.textContent = sessionMessage || 'Tu sesión expiró. Inicia sesión de nuevo.';
   }
 
   const mayPersistCache = !USER_SCOPED_CACHE_ACTIONS.has(action) ||
@@ -492,6 +518,7 @@ function loadSocialBar() {
   script.addEventListener('error', () => {
     socialBarLoaded = false;
     console.error('No se pudo cargar la barra social de anuncios.');
+    runAdBlockCheck({ forceNetwork: true }).catch(() => {});
   }, { once: true });
   document.body.appendChild(script);
   socialBarLoaded = true;
@@ -615,14 +642,19 @@ function renderConfig() {
   if (!c) return;
   const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   const adRewardEnabled = c.adRewardEnabled === true;
-  const adRewardValue = adRewardEnabled ? (c.rewardAd || 4) : '—';
+  const adRewardValue = adRewardEnabled ? (c.rewardAd ?? 4) : '—';
+  const commissionPercent = Math.round(Number(c.referralCommissionRate || 0) * 1000) / 10;
+  const commissionText = (Number.isFinite(commissionPercent) && commissionPercent > 0 ? commissionPercent : 5) + '%';
+  const welcomeBonus = Number(c.welcomeReferralBonus ?? 45);
+  $$('.js-referral-rate').forEach(el => { el.textContent = commissionText; });
+  $$('.js-welcome-bonus').forEach(el => { el.textContent = String(welcomeBonus); });
   setText('dashRewardAd', adRewardValue);
-  setText('dashRewardHourly', c.rewardHourly || 5);
-  setText('dashRewardDaily', c.rewardDailyMission || 8);
+  setText('dashRewardHourly', c.rewardHourly ?? 5);
+  setText('dashRewardDaily', c.rewardDailyMission ?? 8);
   setText('earnRewardAd', adRewardValue);
-  setText('earnRewardHourly', c.rewardHourly || 5);
-  setText('earnRewardDaily', c.rewardDailyMission || 30);
-  setText('earnRewardStreak', c.rewardStreakMission || 12);
+  setText('earnRewardHourly', c.rewardHourly ?? 5);
+  setText('earnRewardDaily', c.rewardDailyMission ?? 8);
+  setText('earnRewardStreak', c.rewardStreakMission ?? 12);
   const adButton = $('#watchAdBtn');
   if (adButton) {
     adButton.disabled = !adRewardEnabled;
@@ -802,6 +834,7 @@ async function loadPublicConfig() {
     // fallback defaults
     state.config = {
       rewardAd: 4, rewardHourly: 5, rewardDailyMission: 8, rewardStreakMission: 12,
+      referralCommissionRate: 0.05, welcomeReferralBonus: 45,
       cooldownHourlyMinutes: 30,
       packages: defaultPackages()
     };
@@ -811,12 +844,12 @@ async function loadPublicConfig() {
 
 function defaultPackages() {
   return [
-    { id: 'rbx10',  amount: 10,  credits: 1014,  label: '10 Robux' },
-    { id: 'rbx40',  amount: 40,  credits: 3651, label: '40 Robux' },
-    { id: 'rbx80',  amount: 80,  credits: 6896, label: '80 Robux' },
-    { id: 'rbx100', amount: 100, credits: 8518, label: '100 Robux' },
-    { id: 'rbx200', amount: 200, credits: 16224, label: '200 Robux' },
-    { id: 'rbx400', amount: 400, credits: 30420,label: '400 Robux' },
+    { id: 'rbx10',  amount: 10,  credits: 1643,  label: '10 Robux' },
+    { id: 'rbx40',  amount: 40,  credits: 5915, label: '40 Robux' },
+    { id: 'rbx80',  amount: 80,  credits: 11172,  label: '80 Robux' },
+    { id: 'rbx100', amount: 100, credits: 13800, label: '100 Robux' },
+    { id: 'rbx200', amount: 200, credits: 26284, label: '200 Robux' },
+    { id: 'rbx400', amount: 400, credits: 49281,label: '400 Robux' },
     { id: 'mc1720', game: 'Minecraft', amount: 1720, credits: 61830, label: '1,720 Minecoins', icon: 'icon-canj/512x512.png' },
     { id: 'mc3500', game: 'Minecraft', amount: 3500, credits: 123660, label: '3,500 Minecoins', icon: 'icon-canj/512x512.png' }
   ];
@@ -1046,45 +1079,272 @@ function destroyIma() {
   imaInitialized = false;
 }
 
+function isLocalFilePreview() {
+  return window.location.protocol === 'file:';
+}
+
 function showAdblockOverlay(show) {
   const overlay = $('#adblockOverlay');
   if (!overlay) return;
   const visible = Boolean(show);
+  const alreadyVisible = !overlay.classList.contains('hidden');
+  if (alreadyVisible === visible) return;
+
   overlay.classList.toggle('hidden', !visible);
   overlay.setAttribute('aria-hidden', visible ? 'false' : 'true');
   document.body.classList.toggle('adblock-detected', visible);
+  ['#authScreen', '#appScreen'].forEach(selector => {
+    const element = $(selector);
+    if (!element) return;
+    if (visible) element.setAttribute('inert', '');
+    else element.removeAttribute('inert');
+  });
+
+  if (visible) {
+    const host = $('#adblockHost');
+    if (host) host.textContent = window.location.hostname || 'este sitio';
+    const status = $('#adblockStatus');
+    if (status) status.textContent = 'Comprobando el bloqueo de anuncios...';
+    const button = $('#adblockRetryBtn');
+    if (button) window.setTimeout(() => { try { button.focus(); } catch (err) {} }, 50);
+  }
 }
 
-function detectAdBlock() {
-  const bait = document.createElement('div');
-  bait.className = 'adsbox ad-banner ad-unit ad-placement';
-  bait.setAttribute('aria-hidden', 'true');
-  bait.style.cssText = 'position:absolute;left:-10000px;top:-10000px;width:10px;height:10px;pointer-events:none;';
-  document.body.appendChild(bait);
+function isImaAvailable() {
+  return typeof google !== 'undefined' && !!google.ima;
+}
 
-  const style = window.getComputedStyle(bait);
-  const blocked = !bait.isConnected ||
-    style.display === 'none' ||
-    style.visibility === 'hidden' ||
-    Number(style.opacity) === 0 ||
-    bait.offsetHeight === 0;
-  bait.remove();
+function detectAdBlockBait() {
+  const host = document.body;
+  if (!host) return false;
+  const probeClasses = [
+    'adsbox ad-banner ad-unit ad-placement',
+    'ad-slot ad-container adsense',
+    'adsbygoogle',
+    'pub_300x250 pub_300x250m pub_728x90 text-ad textAd text_ad text_ads text-ads text-ad-links'
+  ];
+  const nodes = probeClasses.map(className => {
+    const element = document.createElement('div');
+    element.className = className;
+    element.setAttribute('aria-hidden', 'true');
+    // Sin !important: así una regla cosmética del bloqueador puede ocultarlo y lo detectamos.
+    element.style.cssText = 'position:absolute;left:-10000px;top:-10000px;width:12px;height:12px;min-height:12px;pointer-events:none;';
+    host.appendChild(element);
+    return element;
+  });
+  const blocked = nodes.some(element => {
+    if (!element.isConnected) return true;
+    const style = window.getComputedStyle(element);
+    return style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.visibility === 'collapse' ||
+      Number(style.opacity) === 0 ||
+      element.offsetHeight === 0;
+  });
+  nodes.forEach(element => element.remove());
   return blocked;
 }
 
+function normalizeAdProbeHost(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value, window.location.href);
+    return url.hostname ? 'https://' + url.hostname + '/' : '';
+  } catch (err) {
+    return '';
+  }
+}
+
+function getAdProbeTargets() {
+  const config = window.PRIZGAMES_CONFIG || {};
+  const appHosts = [];
+  [config.BANNER_AD_SRC, config.VAST_TAG_URL].forEach(value => {
+    const host = normalizeAdProbeHost(value);
+    if (host && appHosts.indexOf(host) < 0) appHosts.push(host);
+  });
+  const genericHosts = ADBLOCK_GENERIC_AD_URLS.filter(url => {
+    const host = normalizeAdProbeHost(url);
+    return host && appHosts.indexOf(host) < 0;
+  });
+  return { appHosts, genericHosts };
+}
+
+function probeAdHost(url) {
+  return new Promise(resolve => {
+    if (typeof fetch !== 'function') { resolve(false); return; }
+    let settled = false;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { if (controller) controller.abort(); } catch (err) {}
+      resolve(false);
+    }, ADBLOCK_PROBE_TIMEOUT_MS);
+    const finish = ok => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(ok);
+    };
+    try {
+      fetch(url, {
+        mode: 'no-cors',
+        cache: 'no-store',
+        credentials: 'omit',
+        redirect: 'follow',
+        signal: controller ? controller.signal : undefined
+      }).then(() => finish(true)).catch(() => finish(false));
+    } catch (err) {
+      finish(false);
+    }
+  });
+}
+
+async function detectNetworkAdBlock() {
+  if (navigator.onLine === false) return false;
+
+  // Si ni siquiera los dominios de control responden, es un problema de red,
+  // no un bloqueador: no acusamos al usuario.
+  const controls = await Promise.all(ADBLOCK_CONTROL_URLS.map(url => probeAdHost(url)));
+  if (!controls.some(Boolean)) return false;
+
+  const targets = getAdProbeTargets();
+  const [appResults, genericResults] = await Promise.all([
+    Promise.all(targets.appHosts.map(url => probeAdHost(url))),
+    Promise.all(targets.genericHosts.map(url => probeAdHost(url)))
+  ]);
+  const appDown = targets.appHosts.length > 0 && appResults.every(ok => !ok);
+  const genericDown = genericResults.filter(ok => !ok).length;
+  const imaMissing = !isImaAvailable();
+
+  // Bloqueo DNS (Pi-hole, NextDNS, AdGuard DNS), extensión o Brave Shields.
+  const signal = genericDown >= 2 ||
+    (imaMissing && genericDown >= 1) ||
+    (appDown && genericDown >= 1);
+
+  if (!signal) {
+    adBlockNetworkStrikes = 0;
+    return false;
+  }
+  adBlockNetworkStrikes += 1;
+  return adBlockNetworkStrikes >= ADBLOCK_NETWORK_STRIKES_REQUIRED;
+}
+
+async function detectAdBlock(options = {}) {
+  const baitBlocked = detectAdBlockBait();
+  let networkBlocked = false;
+  if (navigator.onLine !== false && !isLocalFilePreview()) {
+    const now = Date.now();
+    const cacheMs = adBlockNetworkCache.blocked
+      ? Math.min(ADBLOCK_NETWORK_CACHE_MS, 6000)
+      : 6000;
+    if (!options.forceNetwork && now - adBlockNetworkCache.at < cacheMs) {
+      networkBlocked = adBlockNetworkCache.blocked;
+    } else {
+      networkBlocked = await detectNetworkAdBlock();
+      adBlockNetworkCache = { at: Date.now(), blocked: networkBlocked };
+    }
+  }
+  return { detected: baitBlocked || networkBlocked, baitBlocked, networkBlocked };
+}
+
+function ensureImaSdkLoaded() {
+  if (isImaAvailable()) return Promise.resolve(true);
+  if (imaSdkLoaderPromise) return imaSdkLoaderPromise;
+  imaSdkLoaderPromise = new Promise(resolve => {
+    const existing = document.querySelector('script[data-pg-ima-loader]');
+    if (existing) existing.remove();
+    const script = document.createElement('script');
+    script.src = 'https://imasdk.googleapis.com/js/sdkloader/ima3.js';
+    script.async = true;
+    script.dataset.pgImaLoader = 'true';
+    let settled = false;
+    const finish = ok => {
+      if (settled) return;
+      settled = true;
+      imaSdkLoaderPromise = null;
+      resolve(ok);
+    };
+    script.onload = () => finish(isImaAvailable());
+    script.onerror = () => { script.remove(); finish(false); };
+    document.head.appendChild(script);
+    window.setTimeout(() => {
+      if (!isImaAvailable()) { script.remove(); finish(false); }
+    }, 8000);
+  });
+  return imaSdkLoaderPromise;
+}
+
+async function runAdBlockCheck(options = {}) {
+  if (adBlockCheckPromise) return adBlockCheckPromise;
+  adBlockCheckPromise = (async () => {
+    try {
+      const result = await detectAdBlock(options);
+      const wasBlocked = adBlockDetected;
+      adBlockDetected = result.detected;
+      showAdblockOverlay(adBlockDetected);
+      if (!wasBlocked && adBlockDetected) {
+        console.warn('Bloqueador de anuncios detectado.', result);
+      } else if (wasBlocked && !adBlockDetected) {
+        toast('Bloqueador desactivado. Ya puedes seguir usando PrizGames.', 'success');
+        ensureImaSdkLoaded().catch(() => {});
+      }
+      return adBlockDetected;
+    } finally {
+      adBlockCheckPromise = null;
+    }
+  })();
+  return adBlockCheckPromise;
+}
+
 function startAdBlockMonitor() {
-  const check = () => {
-    adBlockDetected = detectAdBlock();
-    showAdblockOverlay(adBlockDetected);
-  };
-  check();
-  window.setInterval(check, 5000);
+  if (adBlockMonitorTimer) {
+    window.clearInterval(adBlockMonitorTimer);
+    adBlockMonitorTimer = null;
+  }
+  if (isLocalFilePreview()) {
+    showAdblockOverlay(false);
+    return;
+  }
+
+  runAdBlockCheck({ forceNetwork: true }).catch(err => {
+    console.warn('No se pudo comprobar el bloqueador de anuncios.', err);
+  });
+
+  adBlockMonitorTimer = window.setInterval(() => {
+    if (document.visibilityState === 'hidden') return;
+    runAdBlockCheck({ forceNetwork: adBlockDetected }).catch(() => {});
+  }, ADBLOCK_RECHECK_MS);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') runAdBlockCheck({ forceNetwork: false }).catch(() => {});
+  });
+  window.addEventListener('online', () => runAdBlockCheck({ forceNetwork: true }).catch(() => {}));
 
   const retryButton = $('#adblockRetryBtn');
-  if (retryButton) {
-    retryButton.addEventListener('click', () => {
-      check();
-      if (!adBlockDetected) window.location.reload();
+  if (retryButton && !retryButton.dataset.adblockBound) {
+    retryButton.dataset.adblockBound = 'true';
+    retryButton.addEventListener('click', async () => {
+      const status = $('#adblockStatus');
+      const originalText = retryButton.textContent;
+      retryButton.disabled = true;
+      retryButton.textContent = 'Comprobando...';
+      if (status) status.textContent = 'Comprobando si el bloqueador sigue activo...';
+      try {
+        const blocked = await runAdBlockCheck({ forceNetwork: true });
+        if (blocked) {
+          if (status) status.textContent = 'Todavía detectamos el bloqueo. Desactívalo y vuelve a intentarlo.';
+          toast('Todavía detectamos el bloqueador de anuncios.', 'error');
+        } else {
+          if (status) status.textContent = '';
+          toast('¡Bloqueador desactivado! Ya puedes usar PrizGames.', 'success');
+        }
+      } catch (err) {
+        if (status) status.textContent = 'No se pudo comprobar. Revisa tu conexión e inténtalo de nuevo.';
+      } finally {
+        retryButton.disabled = false;
+        retryButton.textContent = originalText;
+      }
     });
   }
 }
@@ -1109,9 +1369,13 @@ async function startAdFlow() {
     toast('Falta configurar VAST_TAG_URL en public/config.js.', 'error');
     return;
   }
-  if (typeof google === 'undefined' || !google.ima) {
-    toast('No se pudo cargar el reproductor de anuncios (IMA SDK). Revisa tu conexión o bloqueador.', 'error');
-    return;
+  if (!isImaAvailable()) {
+    const loaded = await ensureImaSdkLoaded();
+    if (!loaded) {
+      toast('No se pudo cargar el reproductor de anuncios (IMA SDK). Revisa tu conexión o bloqueador.', 'error');
+      runAdBlockCheck({ forceNetwork: true }).catch(() => {});
+      return;
+    }
   }
 
   state.adRunning = true;
@@ -1211,6 +1475,7 @@ function onAdError(adErrorEvent) {
   state.adRunning = false;
   destroyIma();
   resetAdUI();
+  runAdBlockCheck({ forceNetwork: true }).catch(() => {});
 }
 
 function handleAdSkipped() {
@@ -1366,6 +1631,7 @@ function loadBannerScript() {
       settled = true;
       clearTimeout(loadTimeout);
       resolve(loaded);
+      if (!loaded) runAdBlockCheck({ forceNetwork: true }).catch(() => {});
     };
     const loadTimeout = window.setTimeout(() => {
       bannerScriptPromise = null;
@@ -2057,6 +2323,7 @@ async function refreshRankings(forceRefresh = false) {
 function statusBadge(status) {
   const s = String(status || '').toLowerCase();
   if (s === 'entregado') return '<span class="badge badge-done">Entregado</span>';
+  if (s === 'rechazado') return '<span class="badge badge-rejected">Rechazado</span>';
   return '<span class="badge badge-pending">Pendiente</span>';
 }
 
@@ -2494,250 +2761,6 @@ function closeConfirmModal(result) {
   if (confirmResolve) { confirmResolve(result); confirmResolve = null; }
 }
 
-/* ====== PAÍSES (CÓDIGOS TELEFÓNICOS) ====== */
-const COUNTRIES = [
-  { code: '+93', name: 'Afganistán', flag: '🇦🇫' },
-  { code: '+355', name: 'Albania', flag: '🇦🇱' },
-  { code: '+49', name: 'Alemania', flag: '🇩🇪' },
-  { code: '+376', name: 'Andorra', flag: '🇦🇩' },
-  { code: '+244', name: 'Angola', flag: '🇦🇴' },
-  { code: '+1264', name: 'Anguila', flag: '🇦🇮' },
-  { code: '+1268', name: 'Antigua y Barbuda', flag: '🇦🇬' },
-  { code: '+966', name: 'Arabia Saudita', flag: '🇸🇦' },
-  { code: '+213', name: 'Argelia', flag: '🇩🇿' },
-  { code: '+54', name: 'Argentina', flag: '🇦🇷' },
-  { code: '+374', name: 'Armenia', flag: '🇦🇲' },
-  { code: '+297', name: 'Aruba', flag: '🇦🇼' },
-  { code: '+61', name: 'Australia', flag: '🇦🇺' },
-  { code: '+43', name: 'Austria', flag: '🇦🇹' },
-  { code: '+994', name: 'Azerbaiyán', flag: '🇦🇿' },
-  { code: '+1242', name: 'Bahamas', flag: '🇧🇸' },
-  { code: '+973', name: 'Baréin', flag: '🇧🇭' },
-  { code: '+880', name: 'Bangladés', flag: '🇧🇩' },
-  { code: '+1246', name: 'Barbados', flag: '🇧🇧' },
-  { code: '+32', name: 'Bélgica', flag: '🇧🇪' },
-  { code: '+501', name: 'Belice', flag: '🇧🇿' },
-  { code: '+229', name: 'Benín', flag: '🇧🇯' },
-  { code: '+1441', name: 'Bermudas', flag: '🇧🇲' },
-  { code: '+375', name: 'Bielorrusia', flag: '🇧🇾' },
-  { code: '+591', name: 'Bolivia', flag: '🇧🇴' },
-  { code: '+387', name: 'Bosnia y Herzegovina', flag: '🇧🇦' },
-  { code: '+267', name: 'Botsuana', flag: '🇧🇼' },
-  { code: '+55', name: 'Brasil', flag: '🇧🇷' },
-  { code: '+673', name: 'Brunéi', flag: '🇧🇳' },
-  { code: '+359', name: 'Bulgaria', flag: '🇧🇬' },
-  { code: '+226', name: 'Burkina Faso', flag: '🇧🇫' },
-  { code: '+257', name: 'Burundi', flag: '🇧🇮' },
-  { code: '+975', name: 'Bután', flag: '🇧🇹' },
-  { code: '+238', name: 'Cabo Verde', flag: '🇨🇻' },
-  { code: '+855', name: 'Camboya', flag: '🇰🇭' },
-  { code: '+237', name: 'Camerún', flag: '🇨🇲' },
-  { code: '+1', name: 'Canadá', flag: '🇨🇦' },
-  { code: '+974', name: 'Catar', flag: '🇶🇦' },
-  { code: '+235', name: 'Chad', flag: '🇹🇩' },
-  { code: '+56', name: 'Chile', flag: '🇨🇱' },
-  { code: '+86', name: 'China', flag: '🇨🇳' },
-  { code: '+357', name: 'Chipre', flag: '🇨🇾' },
-  { code: '+57', name: 'Colombia', flag: '🇨🇴' },
-  { code: '+269', name: 'Comoras', flag: '🇰🇲' },
-  { code: '+242', name: 'Congo', flag: '🇨🇬' },
-  { code: '+243', name: 'Congo (R.D.)', flag: '🇨🇩' },
-  { code: '+850', name: 'Corea del Norte', flag: '🇰🇵' },
-  { code: '+82', name: 'Corea del Sur', flag: '🇰🇷' },
-  { code: '+225', name: 'Costa de Marfil', flag: '🇨🇮' },
-  { code: '+506', name: 'Costa Rica', flag: '🇨🇷' },
-  { code: '+385', name: 'Croacia', flag: '🇭🇷' },
-  { code: '+53', name: 'Cuba', flag: '🇨🇺' },
-  { code: '+599', name: 'Curazao', flag: '🇨🇼' },
-  { code: '+45', name: 'Dinamarca', flag: '🇩🇰' },
-  { code: '+1767', name: 'Dominica', flag: '🇩🇲' },
-  { code: '+593', name: 'Ecuador', flag: '🇪🇨' },
-  { code: '+20', name: 'Egipto', flag: '🇪🇬' },
-  { code: '+503', name: 'El Salvador', flag: '🇸🇻' },
-  { code: '+971', name: 'Emiratos Árabes Unidos', flag: '🇦🇪' },
-  { code: '+291', name: 'Eritrea', flag: '🇪🇷' },
-  { code: '+421', name: 'Eslovaquia', flag: '🇸🇰' },
-  { code: '+386', name: 'Eslovenia', flag: '🇸🇮' },
-  { code: '+34', name: 'España', flag: '🇪🇸' },
-  { code: '+1', name: 'Estados Unidos', flag: '🇺🇸' },
-  { code: '+372', name: 'Estonia', flag: '🇪🇪' },
-  { code: '+251', name: 'Etiopía', flag: '🇪🇹' },
-  { code: '+63', name: 'Filipinas', flag: '🇵🇭' },
-  { code: '+358', name: 'Finlandia', flag: '🇫🇮' },
-  { code: '+679', name: 'Fiyi', flag: '🇫🇯' },
-  { code: '+33', name: 'Francia', flag: '🇫🇷' },
-  { code: '+241', name: 'Gabón', flag: '🇬🇦' },
-  { code: '+220', name: 'Gambia', flag: '🇬🇲' },
-  { code: '+995', name: 'Georgia', flag: '🇬🇪' },
-  { code: '+233', name: 'Ghana', flag: '🇬🇭' },
-  { code: '+350', name: 'Gibraltar', flag: '🇬🇮' },
-  { code: '+1473', name: 'Granada', flag: '🇬🇩' },
-  { code: '+30', name: 'Grecia', flag: '🇬🇷' },
-  { code: '+299', name: 'Groenlandia', flag: '🇬🇱' },
-  { code: '+590', name: 'Guadalupe', flag: '🇬🇵' },
-  { code: '+1671', name: 'Guam', flag: '🇬🇺' },
-  { code: '+502', name: 'Guatemala', flag: '🇬🇹' },
-  { code: '+594', name: 'Guayana Francesa', flag: '🇬🇫' },
-  { code: '+44', name: 'Guernsey', flag: '🇬🇬' },
-  { code: '+224', name: 'Guinea', flag: '🇬🇳' },
-  { code: '+240', name: 'Guinea Ecuatorial', flag: '🇬🇶' },
-  { code: '+245', name: 'Guinea-Bisáu', flag: '🇬🇼' },
-  { code: '+592', name: 'Guyana', flag: '🇬🇾' },
-  { code: '+509', name: 'Haití', flag: '🇭🇹' },
-  { code: '+504', name: 'Honduras', flag: '🇭🇳' },
-  { code: '+852', name: 'Hong Kong', flag: '🇭🇰' },
-  { code: '+36', name: 'Hungría', flag: '🇭🇺' },
-  { code: '+91', name: 'India', flag: '🇮🇳' },
-  { code: '+62', name: 'Indonesia', flag: '🇮🇩' },
-  { code: '+964', name: 'Irak', flag: '🇮🇶' },
-  { code: '+98', name: 'Irán', flag: '🇮🇷' },
-  { code: '+353', name: 'Irlanda', flag: '🇮🇪' },
-  { code: '+354', name: 'Islandia', flag: '🇮🇸' },
-  { code: '+1345', name: 'Islas Caimán', flag: '🇰🇾' },
-  { code: '+298', name: 'Islas Feroe', flag: '🇫🇴' },
-  { code: '+44', name: 'Isla de Man', flag: '🇮🇲' },
-  { code: '+692', name: 'Islas Marshall', flag: '🇲🇭' },
-  { code: '+677', name: 'Islas Salomón', flag: '🇸🇧' },
-  { code: '+1649', name: 'Islas Turcas y Caicos', flag: '🇹🇨' },
-  { code: '+1284', name: 'Islas Vírgenes Británicas', flag: '🇻🇬' },
-  { code: '+1340', name: 'Islas Vírgenes EE.UU.', flag: '🇻🇮' },
-  { code: '+972', name: 'Israel', flag: '🇮🇱' },
-  { code: '+39', name: 'Italia', flag: '🇮🇹' },
-  { code: '+1876', name: 'Jamaica', flag: '🇯🇲' },
-  { code: '+81', name: 'Japón', flag: '🇯🇵' },
-  { code: '+44', name: 'Jersey', flag: '🇯🇪' },
-  { code: '+962', name: 'Jordania', flag: '🇯🇴' },
-  { code: '+7', name: 'Kazajistán', flag: '🇰🇿' },
-  { code: '+254', name: 'Kenia', flag: '🇰🇪' },
-  { code: '+996', name: 'Kirguistán', flag: '🇰🇬' },
-  { code: '+686', name: 'Kiribati', flag: '🇰🇮' },
-  { code: '+383', name: 'Kosovo', flag: '🇽🇰' },
-  { code: '+965', name: 'Kuwait', flag: '🇰🇼' },
-  { code: '+856', name: 'Laos', flag: '🇱🇦' },
-  { code: '+266', name: 'Lesoto', flag: '🇱🇸' },
-  { code: '+371', name: 'Letonia', flag: '🇱🇻' },
-  { code: '+961', name: 'Líbano', flag: '🇱🇧' },
-  { code: '+231', name: 'Liberia', flag: '🇱🇷' },
-  { code: '+218', name: 'Libia', flag: '🇱🇾' },
-  { code: '+423', name: 'Liechtenstein', flag: '🇱🇮' },
-  { code: '+370', name: 'Lituania', flag: '🇱🇹' },
-  { code: '+352', name: 'Luxemburgo', flag: '🇱🇺' },
-  { code: '+853', name: 'Macao', flag: '🇲🇴' },
-  { code: '+389', name: 'Macedonia del Norte', flag: '🇲🇰' },
-  { code: '+261', name: 'Madagascar', flag: '🇲🇬' },
-  { code: '+60', name: 'Malasia', flag: '🇲🇾' },
-  { code: '+265', name: 'Malaui', flag: '🇲🇼' },
-  { code: '+960', name: 'Maldivas', flag: '🇲🇻' },
-  { code: '+223', name: 'Malí', flag: '🇲🇱' },
-  { code: '+356', name: 'Malta', flag: '🇲🇹' },
-  { code: '+212', name: 'Marruecos', flag: '🇲🇦' },
-  { code: '+596', name: 'Martinica', flag: '🇲🇶' },
-  { code: '+230', name: 'Mauricio', flag: '🇲🇺' },
-  { code: '+222', name: 'Mauritania', flag: '🇲🇷' },
-  { code: '+262', name: 'Mayotte', flag: '🇾🇹' },
-  { code: '+52', name: 'México', flag: '🇲🇽' },
-  { code: '+691', name: 'Micronesia', flag: '🇫🇲' },
-  { code: '+373', name: 'Moldavia', flag: '🇲🇩' },
-  { code: '+377', name: 'Mónaco', flag: '🇲🇨' },
-  { code: '+976', name: 'Mongolia', flag: '🇲🇳' },
-  { code: '+382', name: 'Montenegro', flag: '🇲🇪' },
-  { code: '+1664', name: 'Montserrat', flag: '🇲🇸' },
-  { code: '+258', name: 'Mozambique', flag: '🇲🇿' },
-  { code: '+95', name: 'Myanmar', flag: '🇲🇲' },
-  { code: '+264', name: 'Namibia', flag: '🇳🇦' },
-  { code: '+674', name: 'Nauru', flag: '🇳🇷' },
-  { code: '+977', name: 'Nepal', flag: '🇳🇵' },
-  { code: '+505', name: 'Nicaragua', flag: '🇳🇮' },
-  { code: '+227', name: 'Níger', flag: '🇳🇪' },
-  { code: '+234', name: 'Nigeria', flag: '🇳🇬' },
-  { code: '+47', name: 'Noruega', flag: '🇳🇴' },
-  { code: '+687', name: 'Nueva Caledonia', flag: '🇳🇨' },
-  { code: '+64', name: 'Nueva Zelanda', flag: '🇳🇿' },
-  { code: '+968', name: 'Omán', flag: '🇴🇲' },
-  { code: '+31', name: 'Países Bajos', flag: '🇳🇱' },
-  { code: '+92', name: 'Pakistán', flag: '🇵🇰' },
-  { code: '+680', name: 'Palaos', flag: '🇵🇼' },
-  { code: '+970', name: 'Palestina', flag: '🇵🇸' },
-  { code: '+507', name: 'Panamá', flag: '🇵🇦' },
-  { code: '+675', name: 'Papúa Nueva Guinea', flag: '🇵🇬' },
-  { code: '+595', name: 'Paraguay', flag: '🇵🇾' },
-  { code: '+51', name: 'Perú', flag: '🇵🇪' },
-  { code: '+689', name: 'Polinesia Francesa', flag: '🇵🇫' },
-  { code: '+48', name: 'Polonia', flag: '🇵🇱' },
-  { code: '+351', name: 'Portugal', flag: '🇵🇹' },
-  { code: '+1', name: 'Puerto Rico', flag: '🇵🇷' },
-  { code: '+44', name: 'Reino Unido', flag: '🇬🇧' },
-  { code: '+236', name: 'República Centroafricana', flag: '🇨🇫' },
-  { code: '+420', name: 'República Checa', flag: '🇨🇿' },
-  { code: '+1', name: 'República Dominicana', flag: '🇩🇴' },
-  { code: '+262', name: 'Reunión', flag: '🇷🇪' },
-  { code: '+250', name: 'Ruanda', flag: '🇷🇼' },
-  { code: '+40', name: 'Rumania', flag: '🇷🇴' },
-  { code: '+7', name: 'Rusia', flag: '🇷🇺' },
-  { code: '+212', name: 'Sahara Occidental', flag: '🇪🇭' },
-  { code: '+685', name: 'Samoa', flag: '🇼🇸' },
-  { code: '+1684', name: 'Samoa Americana', flag: '🇦🇸' },
-  { code: '+378', name: 'San Marino', flag: '🇸🇲' },
-  { code: '+590', name: 'San Bartolomé', flag: '🇧🇱' },
-  { code: '+290', name: 'Santa Elena', flag: '🇸🇭' },
-  { code: '+1869', name: 'San Cristóbal y Nieves', flag: '🇰🇳' },
-  { code: '+1758', name: 'Santa Lucía', flag: '🇱🇨' },
-  { code: '+590', name: 'San Martín', flag: '🇲🇫' },
-  { code: '+508', name: 'San Pedro y Miquelón', flag: '🇵🇲' },
-  { code: '+1784', name: 'San Vicente y las Granadinas', flag: '🇻🇨' },
-  { code: '+239', name: 'Santo Tomé y Príncipe', flag: '🇸🇹' },
-  { code: '+221', name: 'Senegal', flag: '🇸🇳' },
-  { code: '+381', name: 'Serbia', flag: '🇷🇸' },
-  { code: '+248', name: 'Seychelles', flag: '🇸🇨' },
-  { code: '+232', name: 'Sierra Leona', flag: '🇸🇱' },
-  { code: '+65', name: 'Singapur', flag: '🇸🇬' },
-  { code: '+1721', name: 'Sint Maarten', flag: '🇸🇽' },
-  { code: '+963', name: 'Siria', flag: '🇸🇾' },
-  { code: '+252', name: 'Somalia', flag: '🇸🇴' },
-  { code: '+94', name: 'Sri Lanka', flag: '🇱🇰' },
-  { code: '+27', name: 'Sudáfrica', flag: '🇿🇦' },
-  { code: '+211', name: 'Sudán del Sur', flag: '🇸🇸' },
-  { code: '+249', name: 'Sudán', flag: '🇸🇩' },
-  { code: '+46', name: 'Suecia', flag: '🇸🇪' },
-  { code: '+41', name: 'Suiza', flag: '🇨🇭' },
-  { code: '+597', name: 'Surinam', flag: '🇸🇷' },
-  { code: '+66', name: 'Tailandia', flag: '🇹🇭' },
-  { code: '+886', name: 'Taiwán', flag: '🇹🇼' },
-  { code: '+255', name: 'Tanzania', flag: '🇹🇿' },
-  { code: '+992', name: 'Tayikistán', flag: '🇹🇯' },
-  { code: '+670', name: 'Timor Oriental', flag: '🇹🇱' },
-  { code: '+228', name: 'Togo', flag: '🇹🇬' },
-  { code: '+676', name: 'Tonga', flag: '🇹🇴' },
-  { code: '+1868', name: 'Trinidad y Tobago', flag: '🇹🇹' },
-  { code: '+216', name: 'Túnez', flag: '🇹🇳' },
-  { code: '+993', name: 'Turkmenistán', flag: '🇹🇲' },
-  { code: '+90', name: 'Turquía', flag: '🇹🇷' },
-  { code: '+688', name: 'Tuvalu', flag: '🇹🇻' },
-  { code: '+380', name: 'Ucrania', flag: '🇺🇦' },
-  { code: '+256', name: 'Uganda', flag: '🇺🇬' },
-  { code: '+598', name: 'Uruguay', flag: '🇺🇾' },
-  { code: '+998', name: 'Uzbekistán', flag: '🇺🇿' },
-  { code: '+678', name: 'Vanuatu', flag: '🇻🇺' },
-  { code: '+379', name: 'Ciudad del Vaticano', flag: '🇻🇦' },
-  { code: '+58', name: 'Venezuela', flag: '🇻🇪' },
-  { code: '+84', name: 'Vietnam', flag: '🇻🇳' },
-  { code: '+967', name: 'Yemen', flag: '🇾🇪' },
-  { code: '+253', name: 'Yibuti', flag: '🇩🇯' },
-  { code: '+260', name: 'Zambia', flag: '🇿🇲' },
-  { code: '+263', name: 'Zimbabue', flag: '🇿🇼' }
-];
-
-function populateCountrySelect() {
-  const sel = $('#countryCode');
-  if (!sel) return;
-  sel.innerHTML = '<option value="">Selecciona un país...</option>' +
-    COUNTRIES.map(c => {
-      const label = `${c.flag} ${c.name} (${c.code})`;
-      return `<option value="${escapeHtml(c.code)}" data-name="${escapeHtml(c.name)}">${escapeHtml(label)}</option>`;
-    }).join('');
-  // Default to a common one (Venezuela as placeholder-friendly Or leave empty). Let's default to +58 No, better pick based on nothing.
-  // We'll leave "Selecciona..." but also set a sensible default like Mexico/US not forced. Better empty.
-}
 /* ====== REGALOS ====== */
 async function handleGiftSubmit(e) {
   e.preventDefault();

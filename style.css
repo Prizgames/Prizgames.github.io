@@ -1069,6 +1069,7 @@ html[data-theme="light"] .table td { color: #2e435a; }
 }
 .badge-pending { color: #ffd27a; background: rgba(255, 204, 102, 0.1); border-color: rgba(255,204,102,0.25); }
 .badge-done { color: #6de7b3; background: rgba(57,226,157,0.1); border-color: rgba(57,226,157,0.25); }
+.badge-rejected { color: #ff9b9b; background: rgba(255,107,107,0.1); border-color: rgba(255,107,107,0.28); }
 
 /* ========== EARN CARDS ========== */
 .earn-grid {
@@ -2005,14 +2006,15 @@ html[data-theme="light"] .banner-verify-overlay { background: rgba(13, 27, 45, 0
 .adblock-overlay {
   position: fixed;
   inset: 0;
-  z-index: 100000;
-  background: rgba(4, 8, 18, 0.88);
+  z-index: 100002;
+  background: rgba(4, 8, 18, 0.9);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
+  overflow-y: auto;
 }
 .adblock-overlay.hidden { display: none !important; }
 .adblock-card {
@@ -2084,6 +2086,14 @@ html[data-theme="light"] .adblock-step { background: #f6f9fc; border-color: #e4e
   font-weight: 800; font-size: 0.76rem;
   flex-shrink: 0;
 }
+.adblock-status {
+  min-height: 20px;
+  margin-top: 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
 .adblock-note {
   margin-top: 14px;
   font-size: 0.74rem;
@@ -2091,3 +2101,8 @@ html[data-theme="light"] .adblock-step { background: #f6f9fc; border-color: #e4e
   line-height: 1.6;
 }
 body.adblock-detected { overflow: hidden !important; }
+body.adblock-detected #authScreen,
+body.adblock-detected #appScreen {
+  pointer-events: none !important;
+  user-select: none;
+}
