@@ -89,6 +89,7 @@
     .badge { display: inline-flex; padding: 5px 10px; border-radius: 999px; font-size: 0.66rem; font-weight: 800; border: 1px solid transparent; white-space: nowrap; }
     .badge-pending { color: #ffd27a; background: rgba(255,204,102,0.1); border-color: rgba(255,204,102,0.25); }
     .badge-done { color: #6de7b3; background: rgba(57,226,157,0.1); border-color: rgba(57,226,157,0.25); }
+    .badge-rejected { color: #ff9b9b; background: rgba(255,107,107,0.1); border-color: rgba(255,107,107,0.28); }
     .msg { margin-top: 10px; font-size: 0.82rem; min-height: 1.2em; color: var(--text-muted); }
     .msg.error { color: #ff8fa1; }
     .msg.ok { color: #7ee6b8; }
@@ -220,7 +221,7 @@
       <button class="btn btn-primary" id="adminLoginBtn" style="width:100%;">Entrar al panel</button>
       <p class="msg" id="gateMsg"></p>
       <div class="divider"></div>
-      <p class="note" style="margin-bottom:14px;">Antes de desplegar, guarda <code class="mono">ADMIN_SECRET_KEY</code> y <code class="mono">TOKEN_SECRET</code> en Apps Script: Configuración del proyecto → Propiedades del script. Usa valores aleatorios distintos; al cambiar <code class="mono">TOKEN_SECRET</code>, los usuarios tendrán que iniciar sesión de nuevo.</p>
+      <p class="note" style="margin-bottom:14px;">Configura <code class="mono">ADMIN_SECRET_KEY</code>, <code class="mono">SUPPORT_SECRET_KEY</code> y <code class="mono">TOKEN_SECRET</code> como valores aleatorios distintos en Apps Script → Configuración del proyecto → Propiedades del script. El rol Support se otorga o retira desde la lista de usuarios; la contraseña adicional nunca se pone en este HTML.</p>
       <p class="muted" style="font-size:0.76rem;line-height:1.7;">Consejo: abre este archivo localmente en tu PC (no lo subas a la carpeta pública del sitio). Puedes configurar la URL por defecto editando la constante <code class="mono">DEFAULT_API_URL</code> dentro de este HTML.</p>
     </div>
 
@@ -399,7 +400,7 @@
                 <th>Créditos</th>
                 <th>Contacto</th>
                 <th>Estado</th>
-                <th>Código entregado</th>
+                <th>Código / motivo</th>
                 <th>Acción</th>
               </tr>
             </thead>
@@ -473,10 +474,11 @@
                 <th>Registro</th>
                 <th>Última actividad</th>
                 <th>Estado</th>
+                <th>Rol Support</th>
               </tr>
             </thead>
             <tbody id="usersTbody">
-              <tr><td colspan="9" class="muted" style="text-align:center;padding:20px;">Carga el panel para ver usuarios.</td></tr>
+              <tr><td colspan="10" class="muted" style="text-align:center;padding:20px;">Carga el panel para ver usuarios.</td></tr>
             </tbody>
           </table>
         </div>
@@ -690,7 +692,7 @@
       try {
         const res = await api('adminStats', {});
         if (!res.ok) { setMsg('gateMsg', res.error || 'No autorizado.', 'error'); return; }
-        localStorage.setItem(STORAGE_KEY, ADMIN_KEY);
+        sessionStorage.setItem(STORAGE_KEY, ADMIN_KEY);
         localStorage.setItem(STORAGE_API, API_URL);
         showApp();
         renderStats(res.stats);
@@ -704,7 +706,7 @@
     function adminLogout() {
       setAdminMenuOpen(false);
       ADMIN_KEY = '';
-      localStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem(STORAGE_KEY);
       showGate();
       $('#adminKeyInput').value = '';
       setMsg('gateMsg', 'Sesión de admin cerrada.', '');
@@ -773,13 +775,19 @@
           return;
         }
         tbody.innerHTML = rows.map(r => {
-          const isPending = String(r.estado) === 'Pendiente';
-          const badge = isPending ? '<span class="badge badge-pending">Pendiente</span>' : '<span class="badge badge-done">Entregado</span>';
+          const estado = String(r.estado || '');
+          const isPending = estado === 'Pendiente';
+          const badge = isPending
+            ? '<span class="badge badge-pending">Pendiente</span>'
+            : (estado === 'Rechazado'
+              ? '<span class="badge badge-rejected">Rechazado</span>'
+              : '<span class="badge badge-done">Entregado</span>');
           const contact = esc(r.tipoContacto || '') + ': ' + esc(r.datoContacto || '');
           const action = isPending
             ? `<div class="actions-cell">
                  <input type="text" id="code_${esc(r.id)}" placeholder="Código Robux" style="min-width:160px;height:36px;" />
                  <button class="btn btn-primary btn-sm" data-approve-redeem="${esc(r.id)}">Aprobar y enviar</button>
+                 <button class="btn btn-ghost btn-sm" data-reject-redeem="${esc(r.id)}">Rechazar</button>
                </div>`
             : '<span class="muted">—</span>';
           return `
@@ -798,6 +806,9 @@
         }).join('');
         tbody.querySelectorAll('[data-approve-redeem]').forEach(button => {
           button.addEventListener('click', () => approveRedeem(button.dataset.approveRedeem));
+        });
+        tbody.querySelectorAll('[data-reject-redeem]').forEach(button => {
+          button.addEventListener('click', () => rejectRedeem(button.dataset.rejectRedeem));
         });
         setMsg('redeemsMsg', rows.length + ' solicitudes cargadas.', 'ok');
       } catch (err) {
@@ -823,6 +834,22 @@
     }
     window.approveRedeem = approveRedeem;
 
+    async function rejectRedeem(redeemId) {
+      const reason = prompt('Motivo del rechazo (se mostrará al usuario):', 'No cumple los requisitos del canje');
+      if (reason === null) return;
+      if (!confirm('¿Rechazar la solicitud ' + redeemId + ' y devolver los créditos al usuario?')) return;
+      setMsg('redeemsMsg', 'Procesando rechazo...', '');
+      try {
+        const res = await api('adminRejectRedeem', { redeemId, reason: reason.trim() });
+        if (!res.ok) throw new Error(res.error || 'Error');
+        setMsg('redeemsMsg', res.message || 'Solicitud rechazada.', 'ok');
+        await Promise.all([loadRedeems(), loadStats()]);
+      } catch (err) {
+        setMsg('redeemsMsg', err.message || 'Error al rechazar.', 'error');
+      }
+    }
+    window.rejectRedeem = rejectRedeem;
+
     async function loadUsers() {
       setMsg('usersMsg', 'Cargando usuarios...', '');
       const tbody = $('#usersTbody');
@@ -831,7 +858,7 @@
         if (!res.ok) throw new Error(res.error || 'Error');
         const rows = res.users || [];
         if (!rows.length) {
-          tbody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:20px;">No hay usuarios.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="10" class="muted" style="text-align:center;padding:20px;">No hay usuarios.</td></tr>';
           setMsg('usersMsg', '', '');
           return;
         }
@@ -846,12 +873,30 @@
             <td>${esc(fmtDate(u.registeredAt))}</td>
             <td>${esc(fmtDate(u.lastActivity))}</td>
             <td title="${esc(u.banReason || '')}">${esc(u.accountStatus || 'ACTIVA')}</td>
+            <td><button class="btn ${u.supportRole === 'support_admin' ? 'btn-danger' : 'btn-ghost'} btn-sm" type="button" data-toggle-support-role="${esc(u.id)}" data-enabled="${u.supportRole === 'support_admin' ? 'true' : 'false'}">${u.supportRole === 'support_admin' ? 'Retirar rol' : 'Otorgar rol'}</button></td>
           </tr>
         `).join('');
+        tbody.querySelectorAll('[data-toggle-support-role]').forEach(button => {
+          button.addEventListener('click', () => toggleSupportRole(button.dataset.toggleSupportRole, button.dataset.enabled !== 'true'));
+        });
         setMsg('usersMsg', rows.length + ' usuarios cargados.', 'ok');
       } catch (err) {
-        tbody.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:20px;">Error al cargar.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="muted" style="text-align:center;padding:20px;">Error al cargar.</td></tr>';
         setMsg('usersMsg', err.message || 'Error cargando usuarios.', 'error');
+      }
+    }
+
+    async function toggleSupportRole(userId, enabled) {
+      const action = enabled ? 'otorgar' : 'retirar';
+      if (!confirm('¿' + action.charAt(0).toUpperCase() + action.slice(1) + ' el rol Support a esta cuenta?')) return;
+      setMsg('usersMsg', 'Actualizando rol...', '');
+      try {
+        const res = await api('adminSetSupportRole', { userId, enabled });
+        if (!res.ok) throw new Error(res.error || 'Error');
+        setMsg('usersMsg', res.message || 'Rol actualizado.', 'ok');
+        await loadUsers();
+      } catch (err) {
+        setMsg('usersMsg', err.message || 'No se pudo actualizar el rol.', 'error');
       }
     }
 
@@ -985,9 +1030,8 @@
     }
 
     function init() {
-      const savedKey = localStorage.getItem(STORAGE_KEY) || '';
       const savedApi = localStorage.getItem(STORAGE_API) || DEFAULT_API_URL;
-      $('#adminKeyInput').value = savedKey;
+      $('#adminKeyInput').value = sessionStorage.getItem(STORAGE_KEY) || '';
       $('#apiUrlInput').value = savedApi;
 
       $('#adminLoginBtn').addEventListener('click', adminLogin);
