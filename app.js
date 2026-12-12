@@ -717,6 +717,8 @@ function renderConfig() {
   const welcomeBonus = Number(c.welcomeReferralBonus ?? 45);
   $$('.js-referral-rate').forEach(el => { el.textContent = commissionText; });
   $$('.js-welcome-bonus').forEach(el => { el.textContent = String(welcomeBonus); });
+  $$('.js-platform-referral-code').forEach(el => { el.textContent = c.platformReferralCode || 'PRIZG6273'; });
+  $$('.js-platform-referral-bonus').forEach(el => { el.textContent = String(c.platformReferralBonus ?? 235); });
   setText('dashRewardAd', adRewardValue);
   setText('dashRewardHourly', c.rewardHourly ?? 5);
   setText('dashRewardDaily', c.rewardDailyMission ?? 8);
@@ -905,6 +907,7 @@ async function loadPublicConfig() {
     state.config = {
       rewardAd: 4, rewardHourly: 5, rewardDailyMission: 8, rewardStreakMission: 12,
       referralCommissionRate: 0.05, welcomeReferralBonus: 45,
+      platformReferralCode: 'PRIZG6273', platformReferralBonus: 235,
       cooldownHourlyMinutes: 30,
       packages: defaultPackages()
     };
