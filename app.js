@@ -100,7 +100,8 @@ const ADBLOCK_GENERIC_AD_URLS = [
 ];
 const SUPPORT_POLL_INTERVAL_MS = 15000;
 const COMMUNITY_POOL_POLL_INTERVAL_MS = 60000;
-let deferredInstallPrompt = null;
+const APK_DOWNLOAD_URL = 'https://www.dropbox.com/scl/fi/x754p9amggc7pvyu4lgwf/PrizGames-v1.0.0.apk?rlkey=2e96rr761ix2z54dohw636feh&st=gct4tjqz&dl=1';
+const APK_INSTALL_ACK_KEY = 'pg_apk_upgrade_ack_v2';
 let socialBarLoaded = false;
 
 /* ====== UTILIDADES ====== */
@@ -428,91 +429,48 @@ function initNavigation() {
   });
 }
 
-function isInstalledPwa() {
-  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-    (window.matchMedia && window.matchMedia('(display-mode: minimal-ui)').matches) ||
-    (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) ||
-    navigator.standalone === true;
+function removeLegacyPwaServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.getRegistrations()
+    .then(registrations => Promise.all(registrations.map(registration => {
+      const workers = [registration.active, registration.waiting, registration.installing].filter(Boolean);
+      const belongsToPrizGames = workers.some(worker => {
+        try {
+          const script = new URL(worker.scriptURL);
+          return script.origin === location.origin && /\/sw\.js$/i.test(script.pathname);
+        } catch (error) {
+          return false;
+        }
+      });
+      return belongsToPrizGames ? registration.unregister() : false;
+    })))
+    .catch(error => console.warn('No se pudo retirar el service worker anterior.', error));
+  if ('caches' in window) {
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(key => key.startsWith('prizgames-pwa-')).map(key => caches.delete(key))))
+      .catch(error => console.warn('No se pudo limpiar la caché PWA anterior.', error));
+  }
 }
 
-function setupPwaInstallGate() {
-  const gate = $('#pwaInstallGate');
-  const installButton = $('#pwaInstallBtn');
-  const instructions = $('#pwaInstallInstructions');
-  const status = $('#pwaInstallStatus');
+function setupApkInstallGate() {
+  const gate = $('#apkInstallGate');
+  const installButton = $('#apkInstallBtn');
   if (!gate || !installButton) return;
 
-  const localPreview = location.protocol === 'file:' ||
-    location.hostname === 'localhost' ||
-    location.hostname === '127.0.0.1';
-  const updateGate = () => gate.classList.toggle('hidden', localPreview || isInstalledPwa());
-  updateGate();
-
-  if ('serviceWorker' in navigator && !localPreview) {
-    navigator.serviceWorker.register('./sw.js').catch(error => {
-      console.error('No se pudo registrar el service worker de PrizGames.', error);
-      if (status) status.textContent = 'No se pudo preparar la instalación. Comprueba tu conexión y recarga la página.';
-    });
-  }
-
-  window.addEventListener('beforeinstallprompt', event => {
-    event.preventDefault();
-    deferredInstallPrompt = event;
-    installButton.disabled = false;
-    if (instructions) instructions.classList.add('hidden');
-    if (status) status.textContent = 'Tu navegador puede instalar PrizGames ahora.';
-  });
-  window.addEventListener('appinstalled', () => {
-    deferredInstallPrompt = null;
-    updateGate();
-    if (status) status.textContent = 'PrizGames quedó instalada. Ábrela desde tu pantalla de inicio.';
+  removeLegacyPwaServiceWorker();
+  let alreadyStartedDownload = false;
+  try { alreadyStartedDownload = localStorage.getItem(APK_INSTALL_ACK_KEY) === '1'; } catch (error) {}
+  gate.classList.toggle('hidden', alreadyStartedDownload);
+  installButton.href = APK_DOWNLOAD_URL;
+  installButton.addEventListener('click', () => {
+    try { localStorage.setItem(APK_INSTALL_ACK_KEY, '1'); } catch (error) {}
+    gate.classList.add('hidden');
     loadSocialBar();
-  });
-  window.addEventListener('pageshow', updateGate);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') updateGate();
-  });
-
-  installButton.addEventListener('click', async () => {
-    if (deferredInstallPrompt) {
-      const promptEvent = deferredInstallPrompt;
-      deferredInstallPrompt = null;
-      try {
-        await promptEvent.prompt();
-        const choice = await promptEvent.userChoice;
-        if (choice.outcome === 'accepted') {
-          if (status) status.textContent = 'Instalando PrizGames...';
-        } else if (status) {
-          status.textContent = 'La instalación se canceló. Instala PrizGames para continuar.';
-        }
-      } catch (error) {
-        console.error('No se pudo iniciar la instalación de PrizGames.', error);
-        if (status) status.textContent = 'No se pudo abrir la instalación. Recarga el sitio y vuelve a intentarlo.';
-      }
-      return;
-    }
-
-    const ua = navigator.userAgent || '';
-    const isAppleMobile = /iPhone|iPad|iPod/i.test(ua) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    let help;
-    if (isAppleMobile) {
-      help = 'En Safari: pulsa Compartir y elige “Añadir a pantalla de inicio”. Luego abre PrizGames desde el nuevo icono.';
-    } else if (/Android/i.test(ua)) {
-      help = 'En Chrome: abre el menú ⋮ y pulsa “Instalar aplicación” o “Añadir a pantalla de inicio”. Después abre PrizGames desde el icono.';
-    } else {
-      help = 'En Chrome o Edge: usa el icono Instalar de la barra de direcciones o el menú del navegador. Después abre PrizGames desde el icono instalado.';
-    }
-    if (instructions) {
-      instructions.textContent = help;
-      instructions.classList.remove('hidden');
-    }
-    if (status) status.textContent = 'La instalación debe completarse antes de usar la plataforma.';
   });
 }
 
 function loadSocialBar() {
-  const installGate = $('#pwaInstallGate');
+  const installGate = $('#apkInstallGate');
   if (socialBarLoaded || !state.token || (installGate && !installGate.classList.contains('hidden'))) return;
   const script = document.createElement('script');
   script.async = true;
@@ -3147,7 +3105,7 @@ function wireEvents() {
 /* ====== ARRANQUE ====== */
 function bootstrap() {
   initTheme();
-  setupPwaInstallGate();
+  setupApkInstallGate();
   initAuthUI();
   wireEvents();
   initNavigation();
