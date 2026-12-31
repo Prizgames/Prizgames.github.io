@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0B0F14" />
+  <meta name="description" content="PrizGames – Gana y canjea créditos" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PrizGames" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon/app_icon_192.png" />
+  <link rel="apple-touch-icon" href="icon/app_icon_512.png" />
+  <title>PrizGames</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Pantalla de carga (splash) -->
+  <div id="splash-screen">
+    <div class="splash-content">
+      <img src="icon/app_icon_512.png" alt="PrizGames" class="splash-logo" />
+      <div class="splash-spinner"></div>
+      <p class="splash-text">Cargando PrizGames...</p>
+    </div>
+  </div>
+
+  <!-- App principal -->
+  <div id="app" class="hidden">
+    <!-- Barra superior -->
+    <header id="app-bar">
+      <div class="app-bar-content">
+        <button id="menu-btn" class="icon-btn" aria-label="Menú">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+        </button>
+        <h1 id="app-title">PrizGames</h1>
+        <button id="install-btn" class="icon-btn hidden" aria-label="Instalar app">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zm7-18l-5 5h3v6h4v-6h3l-5-5z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Menú lateral -->
+    <nav id="side-menu" class="side-menu hidden">
+      <div class="side-menu-header">
+        <img src="icon/app_icon_192.png" alt="PrizGames" class="menu-logo" />
+        <h2>PrizGames</h2>
+      </div>
+      <ul class="menu-list">
+        <li><a href="#home" data-page="home">🏠 Inicio</a></li>
+        <li><a href="#earn" data-page="earn">◈ Ganar</a></li>
+        <li><a href="#shop" data-page="shop">▣ Tienda</a></li>
+        <li><a href="#ranks" data-page="ranks">★ Ranking</a></li>
+        <li><a href="#news" data-page="news">✦ Novedades</a></li>
+        <li><a href="#history" data-page="history">↺ Historial</a></li>
+        <li><a href="#referrals" data-page="referrals">❋ Referidos</a></li>
+        <li><a href="#support" data-page="support">✉ Soporte</a></li>
+        <li><a href="#profile" data-page="profile">● Perfil</a></li>
+        <li id="admin-menu-item" class="hidden"><a href="#admin" data-page="admin">⚙ Panel Admin</a></li>
+        <li id="logout-item" class="auth-only"><a href="#logout" data-page="logout">🚪 Cerrar sesión</a></li>
+      </ul>
+    </nav>
+    <div id="menu-overlay" class="menu-overlay hidden"></div>
+
+    <!-- Contenido principal -->
+    <main id="main-content">
+      <!-- INICIO -->
+      <section id="page-home" class="page hidden">
+        <div class="card" id="home-welcome-card">
+          <h2 id="home-title">¡Bienvenido a PrizGames!</h2>
+          <p id="home-welcome" class="muted">Inicia sesión para comenzar a ganar créditos.</p>
+        </div>
+
+        <div class="card guest-only" id="home-guest">
+          <h3>Acceso rápido</h3>
+          <div class="btn-row">
+            <button class="btn-primary" onclick="navigateTo('login')">Iniciar sesión</button>
+            <button class="btn-secondary" onclick="navigateTo('register')">Crear cuenta</button>
+          </div>
+        </div>
+
+        <div class="card auth-only" id="home-stats" style="display:none;">
+          <h3>Tus créditos</h3>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-value" id="stat-credits">0</span>
+              <span class="stat-label">Créditos</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-value" id="stat-nontransferable">0</span>
+              <span class="stat-label">No transferibles</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-value" id="stat-streak">0</span>
+              <span class="stat-label">Días de racha</span>
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:12px;">
+            <button class="btn-primary" onclick="navigateTo('earn')">Ganar</button>
+            <button class="btn-secondary" onclick="navigateTo('shop')">Tienda</button>
+          </div>
+        </div>
+
+        <div class="card auth-only" id="home-news" style="display:none;">
+          <h3>Novedades</h3>
+          <div id="news-list" class="news-list"></div>
+        </div>
+      </section>
+
+      <!-- LOGIN -->
+      <section id="page-login" class="page hidden">
+        <div class="auth-card">
+          <h2>Iniciar sesión</h2>
+          <form id="login-form" autocomplete="off">
+            <div class="input-group">
+              <label for="login-username">Usuario o correo</label>
+              <input type="text" id="login-username" name="username" required placeholder="Tu usuario o correo" />
+            </div>
+            <div class="input-group">
+              <label for="login-password">Contraseña</label>
+              <input type="password" id="login-password" name="password" required placeholder="Tu contraseña" />
+            </div>
+            <button type="submit" class="btn-primary full-width" id="login-btn">Entrar</button>
+          </form>
+          <p class="muted" style="text-align:center; margin-top:12px;">¿No tienes cuenta? <a href="#register" data-page="register" style="color:var(--primary); text-decoration:none;">Regístrate aquí</a></p>
+          <p id="login-error" class="error-text"></p>
+        </div>
+      </section>
+
+      <!-- REGISTER -->
+      <section id="page-register" class="page hidden">
+        <div class="auth-card">
+          <h2>Crear cuenta</h2>
+          <form id="register-form" autocomplete="off">
+            <div class="input-group">
+              <label for="register-username">Nombre de usuario</label>
+              <input type="text" id="register-username" name="username" required placeholder="Elige un nombre de usuario" maxlength="24" />
+              <small class="hint">Mínimo 3 caracteres, máximo 24</small>
+            </div>
+            <div class="input-group">
+              <label for="register-password">Contraseña</label>
+              <input type="password" id="register-password" name="password" required placeholder="Mínimo 6 caracteres, inicia con letra" />
+              <small class="hint">Debe tener al menos 6 caracteres y empezar con una letra</small>
+            </div>
+            <div class="input-group">
+              <label for="register-referral">Código de referido (opcional)</label>
+              <input type="text" id="register-referral" name="referral" placeholder="Ej: PRIZG6273" />
+            </div>
+            <button type="submit" class="btn-primary full-width" id="register-btn">Crear cuenta</button>
+          </form>
+          <p class="muted" style="text-align:center; margin-top:12px;">¿Ya tienes cuenta? <a href="#login" data-page="login" style="color:var(--primary); text-decoration:none;">Inicia sesión</a></p>
+          <p id="register-error" class="error-text"></p>
+        </div>
+      </section>
+
+      <!-- GANAR (Recompensas) -->
+      <section id="page-earn" class="page hidden auth-only">
+        <h2 class="page-title">Recompensas</h2>
+        <p class="muted">Reclama créditos gratis cada cierto tiempo. Verifica tu correo para poder ganar.</p>
+
+        <div class="rewards-grid">
+          <div class="reward-card">
+            <div class="reward-icon">📺</div>
+            <h3>Ver anuncio</h3>
+            <p id="reward-ad-label">+4 créditos</p>
+            <div class="reward-cooldown" id="cooldown-ad" style="display:none;">Espera <span id="cd-ad">0</span>s</div>
+            <button class="btn-primary" id="btn-claim-ad" onclick="claimReward('claimAd')">Reclamar</button>
+          </div>
+          <div class="reward-card">
+            <div class="reward-icon">⏰</div>
+            <h3>Bonus horario</h3>
+            <p id="reward-hourly-label">+5 créditos</p>
+            <div class="reward-cooldown" id="cooldown-hourly" style="display:none;">Espera <span id="cd-hourly">0</span>m</div>
+            <button class="btn-primary" id="btn-claim-hourly" onclick="claimReward('claimHourly')">Reclamar</button>
+          </div>
+          <div class="reward-card">
+            <div class="reward-icon">✅</div>
+            <h3>Misión diaria</h3>
+            <p id="reward-daily-label">+8 créditos</p>
+            <button class="btn-primary" id="btn-claim-daily" onclick="claimReward('claimDailyMission')">Reclamar</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Tareas de acortador</h3>
+          <p class="muted">Completa los niveles para ganar créditos.</p>
+          <div id="shortener-list" class="shortener-list"></div>
+        </div>
+
+        <div id="rewards-message" class="message-area"></div>
+      </section>
+
+      <!-- TIENDA -->
+      <section id="page-shop" class="page hidden auth-only">
+        <h2 class="page-title">Tienda</h2>
+        <p class="muted">Canjea tus créditos por Robux, Minecoins y más.</p>
+
+        <div class="btn-row" style="margin-bottom:16px;">
+          <button class="btn-secondary small" onclick="loadPackages('Roblox')">Roblox</button>
+          <button class="btn-secondary small" onclick="loadPackages('Minecraft')">Minecraft</button>
+          <button class="btn-secondary small" onclick="loadPackages('')">Todos</button>
+        </div>
+
+        <div id="packages-list" class="packages-grid"></div>
+
+        <div id="redeem-form" class="card hidden">
+          <h3>Confirmar canje</h3>
+          <div class="input-group">
+            <label for="redeem-package">Paquete</label>
+            <input type="text" id="redeem-package" readonly />
+          </div>
+          <div class="input-group">
+            <label for="redeem-credits">Créditos a gastar</label>
+            <input type="text" id="redeem-credits" readonly />
+          </div>
+          <div class="input-group">
+            <label for="redeem-contact-type">Método de entrega</label>
+            <select id="redeem-contact-type">
+              <option value="Soporte">Entrega por chat de soporte</option>
+              <option value="Correo">Enviar a mi correo</option>
+            </select>
+          </div>
+          <div class="input-group" id="redeem-contact-group">
+            <label for="redeem-contact-value">Correo de contacto</label>
+            <input type="email" id="redeem-contact-value" placeholder="tu@correo.com" />
+          </div>
+          <button class="btn-primary full-width" onclick="confirmRedeem()">Crear solicitud de canje</button>
+          <button class="btn-secondary full-width" onclick="cancelRedeem()" style="margin-top:8px;">Cancelar</button>
+          <p id="redeem-message" class="error-text"></p>
+        </div>
+
+        <div id="my-redeems">
+          <h3 style="margin:18px 0 10px;">Mis canjes</h3>
+          <div id="myredeems-list" class="list"></div>
+        </div>
+      </section>
+
+      <!-- RANKING -->
+      <section id="page-ranks" class="page hidden auth-only">
+        <h2 class="page-title">Ranking</h2>
+        <div class="tabs">
+          <button class="tab active" data-tab="credits">Créditos</button>
+          <button class="tab" data-tab="referrals">Referidos</button>
+          <button class="tab" data-tab="streaks">Rachas</button>
+        </div>
+        <div id="rankings-list" class="list"></div>
+      </section>
+
+      <!-- NOVEDADES -->
+      <section id="page-news" class="page hidden auth-only">
+        <h2 class="page-title">Novedades</h2>
+        <div id="news-detail-list" class="news-list"></div>
+      </section>
+
+      <!-- HISTORIAL -->
+      <section id="page-history" class="page hidden auth-only">
+        <h2 class="page-title">Historial de movimientos</h2>
+        <div id="history-list" class="list"></div>
+      </section>
+
+      <!-- REFERIDOS -->
+      <section id="page-referrals" class="page hidden auth-only">
+        <h2 class="page-title">Referidos</h2>
+        <div class="card">
+          <h3>Invita a tus amigos</h3>
+          <p class="muted">Comparte tu código y gana comisiones cuando tus referidos ganen créditos.</p>
+          <div class="ref-code" id="profile-referral-code">—</div>
+          <button class="btn-primary full-width" onclick="copyReferralCode()">Copiar código de referido</button>
+          <div class="stats-grid" style="margin-top:18px;">
+            <div class="stat-box">
+              <span class="stat-value" id="referrals-total">0</span>
+              <span class="stat-label">Referidos</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-value" id="referrals-pending">0</span>
+              <span class="stat-label">Pendientes</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SOPORTE -->
+      <section id="page-support" class="page hidden auth-only">
+        <h2 class="page-title">Soporte</h2>
+        <div class="card">
+          <div id="support-messages" class="support-chat"></div>
+          <div class="input-group">
+            <textarea id="support-input" rows="2" placeholder="Escribe tu mensaje al equipo de soporte..."></textarea>
+          </div>
+          <button class="btn-primary full-width" onclick="sendSupportMessage()">Enviar mensaje</button>
+          <p id="support-message" class="message-area"></p>
+        </div>
+      </section>
+
+      <!-- PERFIL -->
+      <section id="page-profile" class="page hidden auth-only">
+        <h2 class="page-title">Perfil</h2>
+        <div class="card">
+          <div class="profile-header">
+            <img id="profile-avatar" src="icon/app_icon_192.png" alt="Avatar" class="avatar" />
+            <div>
+              <h3 id="profile-username" style="font-size:20px; font-weight:800;">Usuario</h3>
+              <p id="profile-email" class="muted" style="margin:0;">Sin correo</p>
+              <p id="profile-status" class="muted" style="margin:0;">Estado: Activa</p>
+            </div>
+          </div>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-value" id="profile-credits">0</span>
+              <span class="stat-label">Créditos</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-value" id="profile-nontransferable">0</span>
+              <span class="stat-label">No transferibles</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-value" id="profile-referrals">0</span>
+              <span class="stat-label">Referidos</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-value" id="profile-streak">0</span>
+              <span class="stat-label">Racha (días)</span>
+            </div>
+          </div>
+
+          <div class="profile-verif">
+            <label class="muted" style="font-weight:600;">Código de referido</label>
+            <div class="ref-code" id="profile-referral-code-profile">—</div>
+            <button class="btn-secondary small" onclick="copyReferralCode()" style="width:100%; margin-bottom:14px;">Copiar código</button>
+            <label class="muted" style="font-weight:600;">Verificación de correo</label>
+            <div id="verification-status" class="muted" style="margin:6px 0 12px;">No verificado</div>
+            <button class="btn-primary full-width" onclick="startEmailVerification()">Verificar correo electrónico</button>
+            <div id="verification-form" class="hidden" style="margin-top:14px;">
+              <div class="input-group">
+                <label for="verify-email-input">Correo para verificar</label>
+                <input type="email" id="verify-email-input" placeholder="tu@correo.com" />
+              </div>
+              <div class="input-group">
+                <label for="verify-code-input">Código de 6 dígitos</label>
+                <input type="text" id="verify-code-input" placeholder="123456" maxlength="6" />
+              </div>
+              <button class="btn-primary full-width" onclick="confirmEmailVerification()">Confirmar código</button>
+            </div>
+          </div>
+
+          <button class="btn-secondary full-width" onclick="logout()" style="margin-top:12px;">Cerrar sesión</button>
+          <p id="profile-message" class="message-area"></p>
+        </div>
+      </section>
+
+      <!-- PANEL ADMIN (solo support_admin) -->
+      <section id="page-admin" class="page hidden">
+        <h2 class="page-title">Panel de Administración</h2>
+        <div class="card" id="admin-view">
+          <h3>Acceso</h3>
+          <p class="muted">Este panel requiere una cuenta con rol de soporte (support_admin).</p>
+          <div class="input-group">
+            <label for="admin-key">Clave de soporte (SUPPORT_SECRET_KEY)</label>
+            <input type="password" id="admin-key" placeholder="Ingresa la clave de soporte" />
+          </div>
+          <button class="btn-primary full-width" onclick="openAdmin()">Ingresar</button>
+          <p id="admin-error" class="error-text"></p>
+        </div>
+
+        <div class="hidden" id="admin-panel">
+          <div class="tabs">
+            <button class="tab active" data-admin-tab="overview">Resumen</button>
+            <button class="tab" data-admin-tab="users">Usuarios</button>
+            <button class="tab" data-admin-tab="redeems">Canjes</button>
+            <button class="tab" data-admin-tab="support">Soporte</button>
+          </div>
+
+          <div id="admin-overview" class="admin-tab-content">
+            <div class="stats-grid" id="admin-stats"></div>
+          </div>
+
+          <div id="admin-users" class="admin-tab-content hidden">
+            <div class="input-group">
+              <input type="text" id="admin-user-search" placeholder="Buscar usuario..." />
+            </div>
+            <div id="admin-users-list" class="list"></div>
+          </div>
+
+          <div id="admin-redeems" class="admin-tab-content hidden">
+            <div id="admin-redeems-list" class="list"></div>
+          </div>
+
+          <div id="admin-support" class="admin-tab-content hidden">
+            <div id="admin-support-list" class="list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Navegación inferior -->
+    <nav id="bottom-nav">
+      <a href="#home" data-page="home" class="nav-item active">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        <span>Inicio</span>
+      </a>
+      <a href="#earn" data-page="earn" class="nav-item">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+        <span>Ganar</span>
+      </a>
+      <a href="#profile" data-page="profile" class="nav-item">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+        <span>Perfil</span>
+      </a>
+    </nav>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
