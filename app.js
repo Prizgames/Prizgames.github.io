@@ -1019,14 +1019,18 @@
     if (installStatus) installStatus.textContent = 'La instalación está lista para este navegador.';
   });
 
-  window.addEventListener('load', () => {
+  function mountPresenceWidget() {
     const slot = $('brandPresence');
     if (!slot || slot.childElementCount > 0) return;
     const host = Array.from(document.body.children).find((el) =>
       el.shadowRoot && el.shadowRoot.querySelector('.live-presence')
     );
     if (host) slot.appendChild(host);
-  });
+  }
+
+  window.addEventListener('load', mountPresenceWidget);
+  const presenceMountTimer = setInterval(mountPresenceWidget, 250);
+  setTimeout(() => clearInterval(presenceMountTimer), 10000);
 
   window.addEventListener('appinstalled', () => {
     enterInstalledMode();

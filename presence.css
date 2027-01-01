@@ -40,8 +40,9 @@
   display: inline-flex;
   align-items: center;
   line-height: 1;
+  min-height: 12px;
 }
-.brand-presence:empty { display: none; }
+.brand-presence:empty { display: inline-flex; }
 
 @media (max-width: 480px) {
   .live-presence { font-size: 9px !important; }
