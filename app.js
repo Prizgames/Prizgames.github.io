@@ -984,36 +984,6 @@
   const installDetails = $('install-details');
   const installStatus = $('install-status');
 
-  function syncPresenceSlot() {
-    const slotCount = $('presence-count');
-    const slot = $('presence-slot');
-    if (!slotCount || !slot) return;
-    for (const host of document.body.children) {
-      if (!host.shadowRoot) continue;
-      const count = host.shadowRoot.querySelector('.live-presence-count');
-      const widget = host.shadowRoot.querySelector('.live-presence');
-      if (!count || !widget) continue;
-      const value = count.textContent.trim();
-      if (value) {
-        slotCount.textContent = value;
-        slot.setAttribute('aria-label', widget.getAttribute('aria-label') || value + ' usuarios activos');
-      }
-      return;
-    }
-  }
-
-  function startPresenceSlotSync() {
-    syncPresenceSlot();
-    const observer = new MutationObserver(syncPresenceSlot);
-    observer.observe(document.body, { childList: true, subtree: true });
-    for (const host of document.body.children) {
-      if (host.shadowRoot) {
-        observer.observe(host.shadowRoot, { childList: true, subtree: true, characterData: true });
-      }
-    }
-  }
-
-
   function isRunningAsInstalledApp() {
     return window.matchMedia('(display-mode: standalone)').matches ||
       window.matchMedia('(display-mode: fullscreen)').matches ||
@@ -1047,6 +1017,15 @@
     state.deferredPrompt = e;
     if (installPwaBtn) installPwaBtn.disabled = false;
     if (installStatus) installStatus.textContent = 'La instalación está lista para este navegador.';
+  });
+
+  window.addEventListener('load', () => {
+    const slot = $('brandPresence');
+    if (!slot || slot.childElementCount > 0) return;
+    const host = Array.from(document.body.children).find((el) =>
+      el.shadowRoot && el.shadowRoot.querySelector('.live-presence')
+    );
+    if (host) slot.appendChild(host);
   });
 
   window.addEventListener('appinstalled', () => {
@@ -1193,7 +1172,6 @@
       const hash = location.hash.replace('#', '') || (state.token ? 'home' : 'login');
       showPage(hash);
       if (state.token) loadProfile();
-      startPresenceSlotSync();
     }, 100);
   }
 
