@@ -161,6 +161,41 @@ html, body {
 .install-status { min-height: 20px; margin: 14px 0 0; font-size: 13px; }
 body.install-required { overflow: hidden; }
 
+.network-block-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30000;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  background: rgba(5, 8, 13, 0.96);
+  backdrop-filter: blur(12px);
+}
+.network-block-shell {
+  width: min(100%, 460px);
+  padding: 28px;
+  border: 1px solid rgba(255, 107, 122, 0.35);
+  border-radius: 22px;
+  background: linear-gradient(145deg, #1B202B, #0E151D);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+  text-align: center;
+}
+.network-block-icon { font-size: 44px; margin-bottom: 10px; }
+.network-block-shell h2 { margin: 0 0 10px; color: var(--text); }
+.network-block-shell p { color: var(--muted); line-height: 1.5; }
+.network-block-list {
+  margin: 18px 0;
+  padding: 16px 16px 16px 34px;
+  border-radius: 14px;
+  background: rgba(255, 107, 122, 0.08);
+  color: var(--muted);
+  text-align: left;
+  line-height: 1.45;
+}
+.network-block-list li + li { margin-top: 8px; }
+body.network-blocked { overflow: hidden; }
+
 /* ---------- App bar ---------- */
 #app-bar {
   position: sticky;

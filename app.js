@@ -1260,6 +1260,72 @@
   const installDetailsBtn = $('install-details-btn');
   const installDetails = $('install-details');
   const installStatus = $('install-status');
+  const networkBlockOverlay = $('network-block-overlay');
+  const networkBlockMessage = $('network-block-message');
+  const networkBlockRetry = $('network-block-retry');
+
+  async function testExternalEndpoint(url) {
+    try {
+      await fetch(url, {
+        method: 'HEAD',
+        mode: 'no-cors',
+        cache: 'no-store'
+      });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function detectAdBlockWithBait() {
+    const bait = document.createElement('div');
+    bait.className = 'ad-banner adsbox ad-unit ad-placement advertisement';
+    bait.style.cssText = 'position:absolute;left:-10000px;top:-10000px;width:1px;height:1px;';
+    document.body.appendChild(bait);
+    const blocked = window.getComputedStyle(bait).display === 'none' ||
+      window.getComputedStyle(bait).visibility === 'hidden' ||
+      bait.offsetHeight === 0 ||
+      bait.offsetWidth === 0;
+    bait.remove();
+    return blocked;
+  }
+
+  async function runNetworkProtectionCheck() {
+    const adBlocked = detectAdBlockWithBait();
+    const adEndpointReady = await testExternalEndpoint('https://funny-tooth.com/');
+    const presenceEndpointReady = await testExternalEndpoint('https://panelmcaddon.falix.org/');
+    const googleEndpointReady = await testExternalEndpoint('https://imasdk.googleapis.com/');
+
+    let reason = '';
+    if (adBlocked) reason = 'bloqueador de anuncios';
+    else if (!adEndpointReady && !googleEndpointReady) reason = 'DNS, VPN o filtros de red';
+    else if (!presenceEndpointReady) reason = 'DNS, VPN o filtros de red';
+
+    if (reason) {
+      if (networkBlockMessage) {
+        networkBlockMessage.textContent =
+          'PrizGames detectó un ' + reason + ' activo. Desactívalo para continuar.';
+      }
+      if (networkBlockOverlay) networkBlockOverlay.classList.remove('hidden');
+      document.body.classList.add('network-blocked');
+      return false;
+    }
+    if (networkBlockOverlay) networkBlockOverlay.classList.add('hidden');
+    document.body.classList.remove('network-blocked');
+    return true;
+  }
+
+  if (networkBlockRetry) {
+    networkBlockRetry.addEventListener('click', async () => {
+      networkBlockRetry.disabled = true;
+      networkBlockRetry.textContent = 'Verificando...';
+      await runNetworkProtectionCheck();
+      networkBlockRetry.disabled = false;
+      networkBlockRetry.textContent = 'Ya lo desactivé, verificar de nuevo';
+    });
+  }
+
+  setTimeout(runNetworkProtectionCheck, 1000);
 
   function isRunningAsInstalledApp() {
     return window.matchMedia('(display-mode: standalone)').matches ||

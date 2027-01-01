@@ -29,6 +29,20 @@
 <body>
   <!-- Pantalla de carga (splash) -->
 
+  <section id="network-block-overlay" class="network-block-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="network-block-title">
+    <div class="network-block-shell">
+      <div class="network-block-icon">🛡️</div>
+      <h2 id="network-block-title">Protección de red detectada</h2>
+      <p id="network-block-message">PrizGames detectó un bloqueador de anuncios, DNS o VPN activo.</p>
+      <ul class="network-block-list">
+        <li>Desactiva AdBlock, uBlock u otro bloqueador de anuncios.</li>
+        <li>Desactiva DNS privado, Pi-hole, NextDNS o filtros similares.</li>
+        <li>Desactiva temporalmente la VPN y vuelve a abrir PrizGames.</li>
+      </ul>
+      <button id="network-block-retry" class="btn-primary full-width" type="button">Ya lo desactivé, verificar de nuevo</button>
+    </div>
+  </section>
+
   <section id="install-overlay" class="install-overlay" role="dialog" aria-modal="true" aria-labelledby="install-title">
     <div class="install-shell">
       <img src="icon/app_icon_512.png" alt="PrizGames" class="install-logo" />
