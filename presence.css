@@ -1,4 +1,5 @@
 .live-presence {
+  display: none !important;
   position: fixed;
   z-index: 2147483000;
   display: inline-flex;
@@ -43,6 +44,30 @@
   font-variant-numeric: tabular-nums;
 }
 .live-presence-label { opacity: 0.78; }
+
+.presence-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 14px;
+  color: var(--muted, #91A1B4);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.presence-slot-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #45d483;
+  box-shadow: 0 0 0 2px rgba(69, 212, 131, 0.14);
+}
+.presence-slot #presence-count {
+  min-width: 7px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 
 @media (max-width: 480px) {
   .live-presence { min-height: 18px; padding: 2px 0; font-size: 11px; }
