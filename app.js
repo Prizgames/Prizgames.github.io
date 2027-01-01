@@ -409,6 +409,8 @@
     if (state.rewardCooldowns && Object.keys(state.rewardCooldowns).length) updateRewardCountdowns();
   }, 1000);
 
+  setTimeout(loadSliderAd, 1500);
+
   const VAST_TAGS = {
     vast: 'https://funny-tooth.com/d.m/F/zwdOGYN-vCZVG/UL/LePm/9WueZYUhlbkdPLTLct4kMbT-Qs0MN/jzUGtONJzQgQxVNADrQA2DOZQc',
     google: 'https://funny-tooth.com/dJmqF.zId/GPN/vWZ/GxUs/SeUmM9YuJZcUxlXkjPITvcL4LMYTRQ/0RNSjFU/teN/z/gaxvNODNQ_2XO/SSZcsHaKWP1/p/dADW0vxz'
@@ -460,8 +462,7 @@
         adsManager.start();
       };
       adsLoader.addEventListener(google.ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED, (event) => {
-        adsManagerLoaded.adsManager = event.getAdsManager(video);
-        const adsManager = adsManagerLoaded.adsManager;
+        const adsManager = event.getAdsManager(video);
         adsManager.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, () => {
           showToast('No se pudo cargar el video. Inténtalo de nuevo.', 'error');
         });
@@ -472,6 +473,7 @@
           if (claimBtn) claimBtn.classList.remove('hidden');
           showToast('Video completado. Ya puedes reclamar.', 'success');
         });
+        adsManagerLoaded.adsManager = adsManager;
         adsManagerLoaded();
       }, false);
       adsLoader.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, () => {
@@ -514,14 +516,10 @@
 
   function loadSliderAd() {
     loadExternalAdScript(
-      'slider-ad-container',
+      'global-slider-ad',
       {},
       '//unfoldedtrade.com/bgXIVHsqd.GDlg0JY/WAcy/Feomq9DuZZXU/lek/PxTEcS4XMQTiQn0HNxzXMLtJNaz/gjxINfDIQW3qNEwS'
     );
-    const btn = $('btn-claim-slider');
-    if (btn) btn.classList.remove('hidden');
-    state.adReady = true;
-    state.adProvider = 'slider';
   }
 
   async function claimRewardAd() {
@@ -535,8 +533,7 @@
     const claimIds = {
       vast: 'btn-claim-vast',
       google: 'btn-claim-google-vast',
-      banner: 'btn-claim-banner',
-      slider: 'btn-claim-slider'
+      banner: 'btn-claim-banner'
     };
     const btn = $(claimIds[provider]);
     if (btn) btn.classList.add('hidden');
@@ -1397,7 +1394,6 @@
   window.claimMission = claimMission;
   window.playRewardAd = playRewardAd;
   window.loadBannerAd = loadBannerAd;
-  window.loadSliderAd = loadSliderAd;
   window.claimRewardAd = claimRewardAd;
   window.claimShortener = claimShortener;
   window.navigateTo = navigateTo;

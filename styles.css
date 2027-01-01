@@ -408,6 +408,17 @@ body.install-required { overflow: hidden; }
   display: grid;
   place-items: center;
 }
+.global-slider-ad {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 74px;
+  z-index: 120;
+  max-height: 110px;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.global-slider-ad:empty { display: none; }
 .banner-ad-container iframe,
 .banner-ad-container ins,
 .banner-ad-container img {
