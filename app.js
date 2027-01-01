@@ -296,6 +296,12 @@
     if (refTotal) refTotal.textContent = u.totalReferrals != null ? u.totalReferrals : (u.Total_Referidos || 0);
     const vs = $('verification-status');
     if (vs) vs.textContent = (u.emailVerified || u.Email_Verificado) ? 'Correo verificado' : 'No verificado';
+
+    const isVerified = Boolean(u.emailVerified || u.Email_Verificado);
+    const startBtn = $('verification-start-btn');
+    const form = $('verification-form');
+    if (startBtn) startBtn.classList.toggle('hidden', isVerified);
+    if (isVerified && form) form.classList.add('hidden');
   }
 
   // ---------- Profile / me ----------
