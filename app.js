@@ -20,6 +20,7 @@
     adClaimAction: '',
     adProvider: '',
     rewardCooldowns: {},
+    rewardFlags: {},
     onlineUsers: 0
   };
 
@@ -307,7 +308,11 @@
   // ---------- Rewards ----------
   async function claimReward(action, missionId) {
     if (!state.token || !isValidToken(state.token)) { navigateTo('login'); return; }
-    const btn = event && event.target ? event.target : null;
+    const btn = document.querySelector('#btn-claim-' + (
+      action === 'claimHourly' ? 'hourly' :
+      action === 'claimDailyMission' ? (missionId === 'weekly_checkin' ? 'weekly' : missionId === 'daily_activity' ? 'streak' : 'daily') :
+      ''
+    ));
     if (btn) btn.disabled = true;
     try {
       const data = await apiCall(action, {
@@ -323,18 +328,27 @@
         }
         if (action === 'claimHourly' && data.nextClaimMs) {
           saveRewardCooldown('hourly', data.nextClaimMs);
+          saveRewardFlag('hourlyCompletedToday');
         }
         if (action === 'claimDailyMission') {
           if (missionId === 'weekly_checkin') saveRewardCooldown('weekly', 7 * 24 * 60 * 60 * 1000);
-          else if (missionId === 'daily_activity') saveRewardCooldown('streak', 24 * 60 * 60 * 1000);
-          else saveRewardCooldown('daily', 24 * 60 * 60 * 1000);
+          else if (missionId === 'daily_activity') {
+            saveRewardCooldown('streak', 24 * 60 * 60 * 1000);
+            saveRewardFlag('streakCompletedToday');
+          } else {
+            saveRewardCooldown('daily', 24 * 60 * 60 * 1000);
+            saveRewardFlag('dailyCompletedToday');
+          }
         }
         updateRewardCountdowns();
+        return data;
       } else {
         showToast(data.error || 'No se pudo reclamar', 'error');
+        return data;
       }
     } catch (e) {
       showToast(e.message || CONFIG.SECURITY_MESSAGES.genericError, 'error');
+      return null;
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -362,6 +376,11 @@
     if (el) el.disabled = disabled;
   }
 
+  function setText(id, text) {
+    const el = $(id);
+    if (el) el.textContent = text;
+  }
+
   function updateRewardCountdowns() {
     const now = Date.now();
     const cd = state.rewardCooldowns;
@@ -370,7 +389,6 @@
     const dailyRemaining = Math.max(0, Number(cd.daily || 0) - (Date.now() - (cd.dailyUpdatedAt || now)));
     const weeklyRemaining = Math.max(0, Number(cd.weekly || 0) - (Date.now() - (cd.weeklyUpdatedAt || now)));
     const streakRemaining = Math.max(0, Number(cd.streak || 0) - (Date.now() - (cd.streakUpdatedAt || now)));
-    const setText = (id, text) => { const el = $(id); if (el) el.textContent = text; };
     setText('cooldown-ad', adRemaining ? 'Espera ' + formatCountdown(adRemaining) : 'Disponible ahora');
     setText('cooldown-ad-google', adRemaining ? 'Espera ' + formatCountdown(adRemaining) : 'Disponible ahora');
     setText('cooldown-ad-banner', adRemaining ? 'Espera ' + formatCountdown(adRemaining) : 'Disponible ahora');
@@ -380,8 +398,11 @@
     setText('cooldown-weekly', weeklyRemaining ? 'Disponible en ' + formatCountdown(weeklyRemaining) : 'Disponible esta semana');
     setText('cooldown-streak', streakRemaining ? 'Racha ya activada hoy' : 'Completa los requisitos diarios');
     setRewardButtonState('btn-claim-hourly', hourlyRemaining > 0);
-    setRewardButtonState('btn-claim-daily', dailyRemaining > 0);
+    setRewardButtonState('btn-claim-daily', dailyRemaining > 0 || !state.rewardFlags.adCompletedToday || !state.rewardFlags.hourlyCompletedToday);
     setRewardButtonState('btn-claim-weekly', weeklyRemaining > 0);
+    setRewardButtonState('btn-claim-streak', streakRemaining > 0 || !state.rewardFlags.adCompletedToday || !state.rewardFlags.hourlyCompletedToday || !state.rewardFlags.dailyCompletedToday);
+    const adButtons = ['btn-play-vast', 'btn-play-google-vast', 'btn-load-banner'];
+    adButtons.forEach((id) => setRewardButtonState(id, adRemaining > 0));
   }
 
   function saveRewardCooldown(key, remainingMs) {
@@ -389,6 +410,14 @@
     state.rewardCooldowns[key + 'UpdatedAt'] = Date.now();
     try {
       localStorage.setItem('prizgames_reward_cooldowns', JSON.stringify(state.rewardCooldowns));
+    } catch (e) {}
+  }
+
+  function saveRewardFlag(key) {
+    state.rewardFlags[key] = true;
+    state.rewardFlags.date = new Date().toISOString().slice(0, 10);
+    try {
+      localStorage.setItem('prizgames_reward_flags', JSON.stringify(state.rewardFlags));
     } catch (e) {}
   }
 
@@ -405,14 +434,34 @@
     } catch (e) {}
   }
 
+  function restoreRewardFlags() {
+    try {
+      state.rewardFlags = JSON.parse(localStorage.getItem('prizgames_reward_flags') || '{}');
+      const today = new Date().toISOString().slice(0, 10);
+      if (state.rewardFlags.date !== today) state.rewardFlags = {};
+    } catch (e) {
+      state.rewardFlags = {};
+    }
+  }
+
   setInterval(() => {
     if (state.rewardCooldowns && Object.keys(state.rewardCooldowns).length) updateRewardCountdowns();
   }, 1000);
 
+  function getCooldownRemaining(key) {
+    const cd = state.rewardCooldowns;
+    const updatedAt = Number(cd[key + 'UpdatedAt'] || 0);
+    return Math.max(0, Number(cd[key] || 0) - (Date.now() - updatedAt));
+  }
+
   setTimeout(loadSliderAd, 1500);
+  setInterval(() => {
+    const container = $('global-slider-ad');
+    if (container) container.innerHTML = '';
+    loadSliderAd();
+  }, 60000);
 
   const VAST_TAGS = {
-    vast: 'https://funny-tooth.com/d.m/F/zwdOGYN-vCZVG/UL/LePm/9WueZYUhlbkdPLTLct4kMbT-Qs0MN/jzUGtONJzQgQxVNADrQA2DOZQc',
     google: 'https://funny-tooth.com/dJmqF.zId/GPN/vWZ/GxUs/SeUmM9YuJZcUxlXkjPITvcL4LMYTRQ/0RNSjFU/teN/z/gaxvNODNQ_2XO/SSZcsHaKWP1/p/dADW0vxz'
   };
 
@@ -436,18 +485,18 @@
   }
 
   async function playRewardAd(provider) {
-    if (state.rewardCooldowns.ad && state.rewardCooldowns.ad > 0) {
+    if (getCooldownRemaining('ad') > 0) {
       showToast('Espera a que termine el contador de video.', 'error');
       return;
     }
     try {
       await loadScriptOnce('https://imasdk.googleapis.com/js/sdkloader/ima3.js');
       const isGoogle = provider === 'google';
-      const containerId = isGoogle ? 'google-vast-ad-container' : 'vast-ad-container';
-      const videoId = isGoogle ? 'google-vast-ad-video' : 'vast-ad-video';
+      const containerId = 'google-vast-ad-container';
+      const videoId = 'google-vast-ad-video';
       const container = $(containerId);
       const video = $(videoId);
-      const slot = $(isGoogle ? 'google-vast-ad-slot' : 'vast-ad-slot');
+      const slot = $('google-vast-ad-slot');
       if (!container || !video || !slot) throw new Error('No se pudo preparar el anuncio.');
       container.classList.remove('hidden');
       const adDisplayContainer = new google.ima.AdDisplayContainer(slot, video);
@@ -460,6 +509,12 @@
         adsManager.init(width, height, viewMode);
         adsManager.setVolume(0);
         adsManager.start();
+        const videoTimer = setInterval(() => {
+          const remaining = adsManager.getRemainingTime();
+          if (!Number.isFinite(remaining)) return;
+          setText('cooldown-ad-google', remaining > 0 ? 'Video: ' + formatCountdown(remaining * 1000) : 'Video completado');
+          if (remaining <= 0) clearInterval(videoTimer);
+        }, 250);
       };
       adsLoader.addEventListener(google.ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED, (event) => {
         const adsManager = event.getAdsManager(video);
@@ -469,9 +524,8 @@
         adsManager.addEventListener(google.ima.AdEvent.Type.COMPLETE, () => {
           state.adReady = true;
           state.adProvider = provider;
-          const claimBtn = $(isGoogle ? 'btn-claim-google-vast' : 'btn-claim-vast');
-          if (claimBtn) claimBtn.classList.remove('hidden');
-          showToast('Video completado. Ya puedes reclamar.', 'success');
+          setText('cooldown-ad-google', 'Video completado');
+          claimRewardAd();
         });
         adsManagerLoaded.adsManager = adsManager;
         adsManagerLoaded();
@@ -480,7 +534,7 @@
         showToast('No se pudo cargar el video. Inténtalo de nuevo.', 'error');
       }, false);
       const adsRequest = new google.ima.AdsRequest();
-      adsRequest.adTagUrl = VAST_TAGS[provider];
+      adsRequest.adTagUrl = VAST_TAGS.google;
       adsRequest.linearAdSlotWidth = container.clientWidth || 640;
       adsRequest.linearAdSlotHeight = container.clientHeight || 360;
       adDisplayContainer.initialize();
@@ -503,15 +557,27 @@
   }
 
   function loadBannerAd() {
+    if (getCooldownRemaining('ad') > 0) {
+      showToast('Espera a que termine el contador de anuncio.', 'error');
+      return;
+    }
     loadExternalAdScript(
       'banner-ad-container',
       {},
       '//unfoldedtrade.com/bgXjVDs.doGtlY0uYDW/cn/ae/mW9gujZtUIlJkiP/Ttca2yOyT/c/yDOqDAkvtHNIzAYN5_NjzoIj5YMIwN'
     );
-    const btn = $('btn-claim-banner');
-    if (btn) btn.classList.remove('hidden');
     state.adReady = true;
     state.adProvider = 'banner';
+    setText('cooldown-ad-banner', 'Visualizando banner: 5s');
+    let secondsLeft = 5;
+    const timer = setInterval(() => {
+      secondsLeft -= 1;
+      setText('cooldown-ad-banner', secondsLeft > 0 ? 'Visualizando banner: ' + secondsLeft + 's' : 'Banner completado');
+      if (secondsLeft <= 0) {
+        clearInterval(timer);
+        claimRewardAd();
+      }
+    }, 1000);
   }
 
   function loadSliderAd() {
@@ -528,15 +594,17 @@
       return;
     }
     state.adReady = false;
-    await claimReward('claimAd');
+    const result = await claimReward('claimAd');
+    if (result && result.ok) saveRewardFlag('adCompletedToday');
     const provider = state.adProvider;
     const claimIds = {
-      vast: 'btn-claim-vast',
       google: 'btn-claim-google-vast',
       banner: 'btn-claim-banner'
     };
     const btn = $(claimIds[provider]);
     if (btn) btn.classList.add('hidden');
+    setRewardButtonState('btn-play-google-vast', true);
+    setRewardButtonState('btn-load-banner', true);
   }
 
   async function loadShortenerTasks() {
@@ -1378,6 +1446,7 @@
       }
     }
     restoreRewardCooldowns();
+    restoreRewardFlags();
 
     setTimeout(() => {
       const app = $('app');

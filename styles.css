@@ -398,7 +398,6 @@ body.install-required { overflow: hidden; }
   object-fit: cover;
   background: #000;
 }
-.vast-ad-container #vast-ad-slot,
 .vast-ad-container #google-vast-ad-slot {
   position: absolute;
   inset: 0;
