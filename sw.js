@@ -1,7 +1,7 @@
 // ============================================================
 // PRIZGAMES – Service Worker (offline support)
 // ============================================================
-const CACHE_NAME = 'prizgames-cache-v1';
+const CACHE_NAME = 'prizgames-cache-v3';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -34,19 +34,6 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // No cache API calls; always go to network
-  if (event.request.url.includes('script.google.com')) {
-    event.respondWith(fetch(event.request));
-    return;
-  }
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((response) => {
-        return caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, response.clone());
-          return response;
-        });
-      });
-    }).catch(() => caches.match('/index.html'))
-  );
+  // No cache at all - always go to network
+  event.respondWith(fetch(event.request));
 });

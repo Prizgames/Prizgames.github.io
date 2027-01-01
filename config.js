@@ -1,7 +1,7 @@
 // ============================================================
 // PRIZGAMES – CONFIGURACIÓN PWA / TWA
 // ============================================================
-const CONFIG = {
+window.CONFIG = {
   APP_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbz2cl8TwoqT8kFWWUq9f37wyk-RAnjqkLPKOYl-luqiJ9UJoRq0A2Tul4PqFfE1ZvLE/exec',
   APP_NAME: 'PrizGames',
   APP_SHORT_NAME: 'PrizGames',
@@ -30,12 +30,12 @@ const CONFIG = {
 };
 
 (function () {
-  if (!localStorage.getItem(CONFIG.DEVICE_KEY_STORAGE_KEY)) {
+  if (!localStorage.getItem(window.CONFIG.DEVICE_KEY_STORAGE_KEY)) {
     const d = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
       const r = (Math.random() * 16) | 0;
       const v = c === 'x' ? r : (r & 0x3) | 0x8;
       return v.toString(16);
     });
-    localStorage.setItem(CONFIG.DEVICE_KEY_STORAGE_KEY, d);
+    localStorage.setItem(window.CONFIG.DEVICE_KEY_STORAGE_KEY, d);
   }
 })();

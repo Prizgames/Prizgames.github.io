@@ -65,8 +65,9 @@ html, body {
   justify-content: center;
   z-index: 9999;
   transition: opacity 0.45s ease;
+  opacity: 1;
 }
-#splash-screen.fade-out { opacity: 0; pointer-events: none; }
+#splash-screen.hide { opacity: 0; pointer-events: none; }
 .splash-content { text-align: center; }
 .splash-logo {
   width: 110px;
@@ -94,6 +95,72 @@ html, body {
 
 .hidden { display: none !important; }
 
+/* ---------- Mandatory PWA installation ---------- */
+.install-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  background:
+    radial-gradient(circle at top, rgba(79, 227, 163, 0.16), transparent 38%),
+    #0B0F14;
+}
+.install-shell {
+  width: min(100%, 430px);
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: linear-gradient(145deg, #161E29, #0E151D);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+.install-logo {
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 16px;
+  border-radius: 24px;
+  box-shadow: 0 10px 30px rgba(79, 227, 163, 0.18);
+}
+.install-shell h2 {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 26px;
+}
+.install-shell > p {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.install-shell .install-primary,
+.install-shell .install-details-toggle {
+  margin-top: 12px;
+}
+.install-details {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(255,255,255,0.035);
+  text-align: left;
+}
+.install-details h3 {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 16px;
+}
+.install-details ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.install-details li + li { margin-top: 8px; }
+.install-note { margin: 12px 0 0; color: var(--gold); font-size: 13px; }
+.install-status { min-height: 20px; margin: 14px 0 0; font-size: 13px; }
+body.install-required { overflow: hidden; }
+
 /* ---------- App bar ---------- */
 #app-bar {
   position: sticky;
@@ -114,9 +181,23 @@ html, body {
 #app-title {
   font-size: 20px;
   font-weight: 800;
-  flex: 1;
-  margin-left: 14px;
   letter-spacing: 0.2px;
+  line-height: 1.1;
+  margin: 0;
+}
+.app-title-block {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-left: 14px;
+  gap: 2px;
+}
+.online-indicator {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
 }
 .icon-btn {
   background: none;

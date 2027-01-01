@@ -14,15 +14,27 @@
     isInstalled: false,
     isOnline: navigator.onLine,
     deferredPrompt: null,
-    currentPackage: null
+    currentPackage: null,
+    onlineUsers: 0
   };
 
   // DOM helpers
   const $ = (id) => document.getElementById(id);
 
   function showPage(pageId) {
-    document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
+    // Si intenta acceder a admin desde la URL (hash #admin), forzar la navegación sin hash
+    if (pageId === 'admin') {
+      if (location.hash === '#admin') {
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+    }
     const page = $('page-' + pageId);
+    // Guard: páginas que requieren login
+    if (page && page.classList.contains('auth-only') && !state.token) {
+      navigateTo('login');
+      return;
+    }
+    document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
     if (page) page.classList.add('active');
 
     document.querySelectorAll('#bottom-nav .nav-item, #side-menu a[data-page]').forEach((item) => {
@@ -39,12 +51,18 @@
     if (pageId === 'ranks') loadRankings('credits');
     if (pageId === 'news') loadNews();
     if (pageId === 'profile') updateProfileUI();
-    if (pageId === 'home' && state.token) loadNews();
-    if (pageId === 'shop' && state.token) loadMyRedeems();
+    if (pageId === 'admin' && window._adminKey) {
+      loadAdminUsers();
+      loadAdminRedeems();
+      loadAdminSupport();
+    }
   }
-
   function navigateTo(pageId) {
-    history.pushState(null, '', '#' + pageId);
+    if (pageId !== 'admin') {
+      history.pushState(null, '', '#' + pageId);
+    } else {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
     showPage(pageId);
   }
 
@@ -95,14 +113,24 @@
   async function apiCall(action, body) {
     if (!navigator.onLine) throw new Error(CONFIG.SECURITY_MESSAGES.noInternet);
     body = body || {};
-    const payload = { action: action, ...body };
-    const res = await fetch(APP_SCRIPT_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) throw new Error('Error del servidor: ' + res.status);
-    return await res.json();
+    const payload = { action: action, deviceId: DEVICE_ID, ...body };
+    try {
+      const res = await fetch(APP_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(payload)
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        throw new Error('Error del servidor: ' + res.status + (text ? ' - ' + text.substring(0, 200) : ''));
+      }
+      try { return JSON.parse(text); } catch (e) {
+        throw new Error('Respuesta inválida del servidor: ' + text.substring(0, 200));
+      }
+    } catch (e) {
+      console.error('apiCall error:', action, e.message);
+      throw e;
+    }
   }
 
   // ---------- Auth ----------
@@ -167,6 +195,30 @@
   }
 
   // ---------- UI updates ----------
+  function updateOnlineUsers(count) {
+    state.onlineUsers = count;
+    const el = $('online-users-count');
+    if (el) el.textContent = count || '—';
+  }
+
+  let onlineHeartbeatTimer = null;
+
+  async function sendOnlineHeartbeat() {
+    try {
+      const data = await apiCall('heartbeat', { deviceId: DEVICE_ID });
+      if (data && data.ok) updateOnlineUsers(data.onlineCount);
+      else updateOnlineUsers(1);
+    } catch (e) {
+      updateOnlineUsers(1);
+    }
+  }
+
+  function startOnlinePresence() {
+    sendOnlineHeartbeat();
+    if (onlineHeartbeatTimer) clearInterval(onlineHeartbeatTimer);
+    onlineHeartbeatTimer = setInterval(sendOnlineHeartbeat, 30000);
+  }
+
   function updateUI() {
     const isLogged = !!state.token && !!state.user;
 
@@ -200,8 +252,8 @@
 
       const sc = $('stat-credits');
       if (sc) sc.textContent = u.credits != null ? u.credits : (u.Creditos || 0);
-      const snt = $('stat-nontransferable');
-      if (snt) snt.textContent = u.nonTransferableCredits != null ? u.nonTransferableCredits : (u.Creditos_No_Transferibles || 0);
+      const snt = $('stat-referidos');
+      if (snt) snt.textContent = u.totalReferidos != null ? u.totalReferidos : (u.Total_Referidos || 0);
       const ss = $('stat-streak');
       if (ss) ss.textContent = u.streakDays != null ? u.streakDays : (u.Racha_Dias || 0);
 
@@ -232,8 +284,6 @@
     if (ps) ps.textContent = 'Estado: ' + (u.accountStatus || u.Estado_Cuenta || 'Activa');
     const pc = $('profile-credits');
     if (pc) pc.textContent = u.credits != null ? u.credits : (u.Creditos || 0);
-    const pnt = $('profile-nontransferable');
-    if (pnt) pnt.textContent = u.nonTransferableCredits != null ? u.nonTransferableCredits : (u.Creditos_No_Transferibles || 0);
     const pr = $('profile-referrals');
     if (pr) pr.textContent = u.totalReferrals != null ? u.totalReferrals : (u.Total_Referidos || 0);
     const pst = $('profile-streak');
@@ -662,17 +712,20 @@
     const key = $('admin-key').value.trim();
     if (!key) { setError($('admin-error'), 'Ingresa la clave de soporte.'); return; }
     try {
-      const data = await apiCall('supportGetOverview', {
+      const data = await apiCall('adminStats', {
         token: state.token,
         sessionToken: state.token,
+        adminKey: key,
         supportKey: key
       });
       if (data.ok) {
         $('admin-view').classList.add('hidden');
         $('admin-panel').classList.remove('hidden');
-        // Guardar la clave en memoria (no en localStorage por seguridad)
         window._adminKey = key;
-        renderAdminOverview(data.overview);
+        renderAdminOverview(data.stats);
+        loadAdminUsers();
+        loadAdminRedeems();
+        loadAdminSupport();
       } else {
         setError($('admin-error'), data.error || 'Clave incorrecta o sin permisos');
       }
@@ -686,8 +739,246 @@
     if (!stats || !overview) return;
     stats.innerHTML =
       '<div class="stat-box"><span class="stat-value">' + (overview.totalUsers || 0) + '</span><span class="stat-label">Usuarios</span></div>' +
-      '<div class="stat-box"><span class="stat-value">' + (overview.suspiciousCount || 0) + '</span><span class="stat-label">Sospechosos</span></div>' +
-      '<div class="stat-box"><span class="stat-value">' + (overview.pendingRedeems || 0) + '</span><span class="stat-label">Canjes pendientes</span></div>';
+      '<div class="stat-box"><span class="stat-value">' + (overview.pendingRedeems || 0) + '</span><span class="stat-label">Canjes pendientes</span></div>' +
+      '<div class="stat-box"><span class="stat-value">' + (overview.deliveredRedeems || 0) + '</span><span class="stat-label">Canjes entregados</span></div>' +
+      '<div class="stat-box"><span class="stat-value">' + (overview.totalCreditsCirculating || 0) + '</span><span class="stat-label">Créditos circulando</span></div>' +
+      '<div class="stat-box"><span class="stat-value">' + (overview.communityPool || 0) + '</span><span class="stat-label">Pool Comunitario</span></div>';
+  }
+
+  async function loadAdminUsers() {
+    if (!window._adminKey) return;
+    const listEl = $('admin-users-list');
+    if (!listEl) return;
+    listEl.innerHTML = '<p class="muted">Cargando usuarios...</p>';
+    try {
+      const data = await apiCall('adminListUsers', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey
+      });
+      if (data.ok && data.users) {
+        if (data.users.length === 0) {
+          listEl.innerHTML = '<p class="muted">No hay usuarios registrados.</p>';
+          return;
+        }
+        let html = '';
+        data.users.forEach(u => {
+          const uid = u.id || u.ID_Usuario || '';
+          const uname = u.username || u.Username || 'Sin nombre';
+          const credits = u.credits != null ? u.credits : (u.Creditos || 0);
+          const role = u.supportRole || u.User_Role || 'usuario';
+          const banned = u.banned || u.Cuenta_Bloqueada || false;
+          html += '<div class="card" style="margin-bottom:10px; padding:12px;">' +
+            '<strong>' + sanitize(uname) + '</strong> (' + sanitize(uid) + ')<br>' +
+            '<span class="muted">Créditos: ' + credits + ' | Rol: ' + sanitize(role) + ' | Estado: ' + (banned ? 'Bloqueado' : 'Activo') + '</span>' +
+            '<div class="btn-row" style="margin-top:8px;">' +
+            '<button class="btn-secondary small" onclick="adminGiftCredits(\'' + uid + '\')">Dar Créditos</button>' +
+            '<button class="btn-secondary small" onclick="adminToggleRole(\'' + uid + '\', \'' + role + '\')">' + (role === 'support_admin' ? 'Quitar Soporte' : 'Hacer Soporte') + '</button>' +
+            '</div></div>';
+        });
+        listEl.innerHTML = html;
+      } else {
+        listEl.innerHTML = '<p class="error-text">' + (data.error || 'Error cargando usuarios') + '</p>';
+      }
+    } catch (e) {
+      listEl.innerHTML = '<p class="error-text">' + e.message + '</p>';
+    }
+  }
+
+  async function loadAdminRedeems() {
+    if (!window._adminKey) return;
+    const listEl = $('admin-redeems-list');
+    if (!listEl) return;
+    listEl.innerHTML = '<p class="muted">Cargando canjes...</p>';
+    try {
+      const data = await apiCall('adminListRedeems', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey
+      });
+      if (data.ok && data.redeems) {
+        if (data.redeems.length === 0) {
+          listEl.innerHTML = '<p class="muted">No hay solicitudes de canje.</p>';
+          return;
+        }
+        let html = '';
+        data.redeems.forEach(r => {
+          const id = r.id || r.ID_Retiro || '';
+          const uname = r.username || r.Username || '';
+          const pkg = r.packageName || r.Paquete || '';
+          const credits = r.credits || r.Creditos || 0;
+          const status = r.status || r.Estado || '';
+          const contact = r.contactValue || r.Contacto || '';
+          html += '<div class="card" style="margin-bottom:10px; padding:12px;">' +
+            '<strong>Canje #' + sanitize(id) + '</strong> - ' + sanitize(uname) + '<br>' +
+            '<span class="muted">Paquete: ' + sanitize(pkg) + ' (' + credits + ' créditos) | Contacto: ' + sanitize(contact) + ' | Estado: <b>' + sanitize(status) + '</b></span>';
+          if (status === 'Pendiente') {
+            html += '<div class="btn-row" style="margin-top:8px;">' +
+              '<button class="btn-primary small" onclick="adminApproveRedeem(\'' + id + '\')">Aprobar (Entregado)</button>' +
+              '<button class="btn-secondary small" onclick="adminRejectRedeem(\'' + id + '\')">Rechazar</button>' +
+              '</div>';
+          }
+          html += '</div>';
+        });
+        listEl.innerHTML = html;
+      } else {
+        listEl.innerHTML = '<p class="error-text">' + (data.error || 'Error cargando canjes') + '</p>';
+      }
+    } catch (e) {
+      listEl.innerHTML = '<p class="error-text">' + e.message + '</p>';
+    }
+  }
+
+  async function loadAdminSupport() {
+    if (!window._adminKey) return;
+    const listEl = $('admin-support-list');
+    if (!listEl) return;
+    listEl.innerHTML = '<p class="muted">Cargando chats de soporte...</p>';
+    try {
+      const data = await apiCall('adminListSupportThreads', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey
+      });
+      if (data.ok && data.threads) {
+        if (data.threads.length === 0) {
+          listEl.innerHTML = '<p class="muted">No hay hilos de soporte.</p>';
+          return;
+        }
+        let html = '';
+        data.threads.forEach(t => {
+          const uid = t.userId || '';
+          const uname = t.username || uid;
+          html += '<div class="card" style="margin-bottom:10px; padding:12px; display:flex; justify-content:space-between; align-items:center;">' +
+            '<div><strong>' + sanitize(uname) + '</strong><br><span class="muted">ID: ' + sanitize(uid) + '</span></div>' +
+            '<button class="btn-primary small" onclick="adminOpenSupportChat(\'' + uid + '\', \'' + sanitize(uname) + '\')">Ver Chat</button>' +
+            '</div>';
+        });
+        listEl.innerHTML = html;
+      } else {
+        listEl.innerHTML = '<p class="error-text">' + (data.error || 'Error cargando soporte') + '</p>';
+      }
+    } catch (e) {
+      listEl.innerHTML = '<p class="error-text">' + e.message + '</p>';
+    }
+  }
+
+  async function adminGiftCredits(userId) {
+    const amountStr = prompt('¿Cuántos créditos deseas regalar/otorgar a este usuario?', '100');
+    if (!amountStr) return;
+    const amount = Number(amountStr);
+    if (isNaN(amount) || amount <= 0) { showToast('Cantidad inválida', 'error'); return; }
+    try {
+      const data = await apiCall('adminGift', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey,
+        userId: userId,
+        amount: amount,
+        reason: 'Regalo administrativo'
+      });
+      if (data.ok) {
+        showToast('Créditos otorgados correctamente', 'success');
+        loadAdminUsers();
+      } else {
+        showToast(data.error || 'No se pudo otorgar créditos', 'error');
+      }
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  async function adminToggleRole(userId, currentRole) {
+    const makeAdmin = currentRole !== 'support_admin';
+    try {
+      const data = await apiCall('adminSetSupportRole', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey,
+        userId: userId,
+        enabled: makeAdmin
+      });
+      if (data.ok) {
+        showToast(data.message || 'Rol actualizado', 'success');
+        loadAdminUsers();
+      } else {
+        showToast(data.error || 'No se pudo actualizar rol', 'error');
+      }
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  async function adminApproveRedeem(redeemId) {
+    if (!confirm('¿Aprobar y marcar como entregado este canje?')) return;
+    try {
+      const data = await apiCall('adminApproveRedeem', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey,
+        redeemId: redeemId,
+        deliveryMessage: 'Canje entregado correctamente por soporte.'
+      });
+      if (data.ok) {
+        showToast('Canje aprobado y marcado como entregado', 'success');
+        loadAdminRedeems();
+      } else {
+        showToast(data.error || 'No se pudo aprobar', 'error');
+      }
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  async function adminRejectRedeem(redeemId) {
+    const reason = prompt('Motivo del rechazo (los créditos serán devueltos al usuario):', 'Información de cuenta incorrecta');
+    if (!reason) return;
+    try {
+      const data = await apiCall('adminRejectRedeem', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey,
+        redeemId: redeemId,
+        reason: reason
+      });
+      if (data.ok) {
+        showToast('Canje rechazado y créditos devueltos', 'success');
+        loadAdminRedeems();
+      } else {
+        showToast(data.error || 'No se pudo rechazar', 'error');
+      }
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
+  }
+
+  async function adminOpenSupportChat(userId, username) {
+    const msg = prompt('Enviar mensaje de soporte a ' + username + ':');
+    if (!msg) return;
+    try {
+      const data = await apiCall('adminSendSupportMessage', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey,
+        userId: userId,
+        message: msg
+      });
+      if (data.ok) {
+        showToast('Mensaje enviado correctamente', 'success');
+      } else {
+        showToast(data.error || 'No se pudo enviar', 'error');
+      }
+    } catch (e) {
+      showToast(e.message, 'error');
+    }
   }
 
   // ---------- Utility ----------
@@ -698,31 +989,92 @@
   }
 
   // ---------- PWA ----------
+  const installOverlay = $('install-overlay');
+  const installPwaBtn = $('install-pwa-btn');
+  const installDetailsBtn = $('install-details-btn');
+  const installDetails = $('install-details');
+  const installStatus = $('install-status');
+
+  function isRunningAsInstalledApp() {
+    return window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches ||
+      window.matchMedia('(display-mode: minimal-ui)').matches ||
+      window.navigator.standalone === true ||
+      document.referrer.indexOf('android-app://') === 0;
+  }
+
+  function enterInstalledMode() {
+    state.isInstalled = true;
+    document.body.classList.remove('install-required');
+    document.body.classList.add('standalone');
+    if (installOverlay) installOverlay.classList.add('hidden');
+    if ($('install-btn')) $('install-btn').classList.add('hidden');
+  }
+
+  function showInstallDetails(message) {
+    if (installDetails) installDetails.classList.remove('hidden');
+    if (installDetailsBtn) installDetailsBtn.setAttribute('aria-expanded', 'true');
+    if (installStatus) installStatus.textContent = message || 'Sigue los pasos mostrados para instalar PrizGames.';
+  }
+
+  if (isRunningAsInstalledApp()) {
+    enterInstalledMode();
+  } else {
+    document.body.classList.add('install-required');
+  }
+
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     state.deferredPrompt = e;
-    if ($('install-btn')) $('install-btn').classList.remove('hidden');
+    if (installPwaBtn) installPwaBtn.disabled = false;
+    if (installStatus) installStatus.textContent = 'La instalación está lista para este navegador.';
   });
 
-  const installBtn = $('install-btn');
-  if (installBtn) {
-    installBtn.addEventListener('click', async () => {
-      if (!state.deferredPrompt) return;
-      state.deferredPrompt.prompt();
-      const choice = await state.deferredPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
-        state.isInstalled = true;
-        installBtn.classList.add('hidden');
-        showToast('App instalada correctamente', 'success');
+  window.addEventListener('appinstalled', () => {
+    enterInstalledMode();
+    showToast('PrizGames instalada correctamente', 'success');
+  });
+
+  async function installPwa() {
+    if (isRunningAsInstalledApp()) {
+      enterInstalledMode();
+      return;
+    }
+    if (state.deferredPrompt) {
+      try {
+        state.deferredPrompt.prompt();
+        const choice = await state.deferredPrompt.userChoice;
+        state.deferredPrompt = null;
+        if (choice.outcome === 'accepted') {
+          if (installStatus) installStatus.textContent = 'Instalando... Abre PrizGames desde su icono al finalizar.';
+        } else {
+          showInstallDetails('Instalación cancelada. Puedes usar los pasos siguientes o volver a intentarlo.');
+        }
+      } catch (e) {
+        showInstallDetails('No se pudo iniciar el instalador automático. Sigue los pasos manuales.');
       }
-      state.deferredPrompt = null;
+      return;
+    }
+    showInstallDetails('Tu navegador no mostró el instalador automático. Sigue estos pasos.');
+  }
+
+  if (installPwaBtn) installPwaBtn.addEventListener('click', installPwa);
+  if (installDetailsBtn) {
+    installDetailsBtn.addEventListener('click', () => {
+      const isOpen = installDetails && !installDetails.classList.contains('hidden');
+      if (isOpen) {
+        installDetails.classList.add('hidden');
+        installDetailsBtn.setAttribute('aria-expanded', 'false');
+      } else {
+        showInstallDetails();
+      }
     });
   }
 
-  if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
-    state.isInstalled = true;
-    if ($('install-btn')) $('install-btn').classList.add('hidden');
-    document.body.classList.add('standalone');
+  if (navigator.getInstalledRelatedApps) {
+    navigator.getInstalledRelatedApps().then((apps) => {
+      if (apps && apps.length) enterInstalledMode();
+    }).catch(() => {});
   }
 
   // ---------- Event binding ----------
@@ -768,7 +1120,13 @@
   });
 
   window.addEventListener('hashchange', () => {
-    const hash = location.hash.replace('#', '') || (state.token ? 'home' : 'login');
+    let hash = location.hash.replace('#', '');
+    if (hash === 'admin') {
+      // Bloquear acceso por hash a admin: limpiar el hash de la URL y volver a home/login
+      history.replaceState(null, '', location.pathname + location.search);
+      hash = state.token ? 'home' : 'login';
+    }
+    hash = hash || (state.token ? 'home' : 'login');
     showPage(hash);
   });
 
@@ -810,15 +1168,15 @@
     }
 
     setTimeout(() => {
-      const splash = $('splash-screen');
-      if (splash) splash.classList.add('fade-out');
       const app = $('app');
       if (app) app.classList.remove('hidden');
       updateUI();
+      updateOnlineUsers(0); // Initialize online users count
+      startOnlinePresence();
       const hash = location.hash.replace('#', '') || (state.token ? 'home' : 'login');
       showPage(hash);
       if (state.token) loadProfile();
-    }, 1200);
+    }, 100);
   }
 
   // Expose globals
@@ -836,11 +1194,193 @@
   window.confirmEmailVerification = confirmEmailVerification;
   window.openAdmin = openAdmin;
   window.votePoll = votePoll;
+  window.adminGiftCredits = adminGiftCredits;
+  window.adminToggleRole = adminToggleRole;
+  window.adminApproveRedeem = adminApproveRedeem;
+  window.adminRejectRedeem = adminRejectRedeem;
+  window.adminOpenSupportChat = adminOpenSupportChat;
+  window.loadAdminUsers = loadAdminUsers;
+  window.loadAdminRedeems = loadAdminRedeems;
+  window.loadAdminSupport = loadAdminSupport;
+  window.adminDeleteInactive = adminDeleteInactive;
+  window.adminSetSupportRole = adminSetSupportRole;
+  window.adminSetCommunityPoolTarget = adminSetCommunityPoolTarget;
+  window.adminGift = adminGift;
+  window.adminPublishNews = adminPublishNews;
+  window.adminListUsers = adminListUsers;
 
   // Service worker registration
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
+  // Admin action functions
+  async function adminDeleteInactive() {
+    if (!window._adminKey) { showToast('No hay clave de admin activa', 'error'); return; }
+    if (!confirm('¿Eliminar todas las cuentas inactivas (>30 días sin actividad)?')) return;
+    try {
+      const data = await apiCall('adminDeleteInactive', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey
+      });
+      if (data.ok) {
+        showToast(data.message || 'Proceso completado', 'success');
+        loadAdminUsers();
+        loadAdminRedeems();
+      } else {
+        showToast(data.error || 'Error', 'error');
+      }
+    } catch (e) {
+      showToast(e.message || CONFIG.SECURITY_MESSAGES.genericError, 'error');
+    }
+  }
+
+  async function adminSetSupportRole(userId, enabled) {
+    if (!window._adminKey) { showToast('No hay clave de admin activa', 'error'); return; }
+    try {
+      const data = await apiCall('adminSetSupportRole', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey,
+        userId: userId,
+        enabled: enabled
+      });
+      if (data.ok) {
+        showToast(data.message || 'Rol actualizado', 'success');
+        loadAdminUsers();
+      } else {
+        showToast(data.error || 'Error', 'error');
+      }
+    } catch (e) {
+      showToast(e.message || CONFIG.SECURITY_MESSAGES.genericError, 'error');
+    }
+  }
+
+  async function adminSetCommunityPoolTarget(targetCredits) {
+    if (!window._adminKey) { showToast('No hay clave de admin activa', 'error'); return; }
+    if (!targetCredits || isNaN(Number(targetCredits))) { showToast('Ingresa un número válido', 'error'); return; }
+    try {
+      const data = await apiCall('adminSetCommunityPoolTarget', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey,
+        targetCredits: Number(targetCredits)
+      });
+      if (data.ok) {
+        showToast(data.message || 'Meta actualizada', 'success');
+        loadAdminUsers();
+      } else {
+        showToast(data.error || 'Error', 'error');
+      }
+    } catch (e) {
+      showToast(e.message || CONFIG.SECURITY_MESSAGES.genericError, 'error');
+    }
+  }
+
+  async function adminGift(userId, amount) {
+    if (!window._adminKey) { showToast('No hay clave de admin activa', 'error'); return; }
+    if (!amount || isNaN(Number(amount)) || Number(amount) === 0) { showToast('Cantidad inválida', 'error'); return; }
+    const amt = Math.trunc(Number(amount));
+    if (amt < 1 || amt > 1000000) { showToast('Entre 1 y 1.000.000 créditos', 'error'); return; }
+    const reason = prompt('Motivo del regalo/ajuste:', 'Regalo administrativo');
+    if (!reason) return;
+    try {
+      const data = await apiCall('adminGift', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey,
+        userId: userId,
+        amount: amt,
+        reason: reason
+      });
+      if (data.ok) {
+        showToast('Saldo actualizado: +' + amt + ' créditos', 'success');
+        loadAdminUsers();
+      } else {
+        showToast(data.error || 'Error', 'error');
+      }
+    } catch (e) {
+      showToast(e.message || CONFIG.SECURITY_MESSAGES.genericError, 'error');
+    }
+  }
+
+  async function adminPublishNews() {
+    if (!window._adminKey) { showToast('No hay clave de admin activa', 'error'); return; }
+    const title = prompt('Título de la noticia:', '');
+    if (!title) return;
+    const bodyText = prompt('Cuerpo/descripción de la noticia:', '');
+    if (!bodyText) return;
+    const optionsStr = prompt('Opciones de encuesta (separadas por coma, ej: Opción A,Opción B):', '');
+    let options = [];
+    if (optionsStr) options = optionsStr.split(',').map(o => o.trim()).filter(o => o !== '');
+    try {
+      const data = await apiCall('adminPublishNews', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey,
+        title: title,
+        body: bodyText,
+        options: options
+      });
+      if (data.ok) {
+        showToast('Noticia publicada', 'success');
+        loadAdminUsers();
+      } else {
+        showToast(data.error || 'Error', 'error');
+      }
+    } catch (e) {
+      showToast(e.message || CONFIG.SECURITY_MESSAGES.genericError, 'error');
+    }
+  }
+
+  async function adminListUsers() {
+    if (!window._adminKey) { showToast('No hay clave de admin activa', 'error'); return; }
+    const listEl = $('admin-users-list');
+    if (!listEl) return;
+    listEl.innerHTML = '<p class="muted">Cargando...</p>';
+    try {
+      const data = await apiCall('adminListUsers', {
+        token: state.token,
+        sessionToken: state.token,
+        adminKey: window._adminKey,
+        supportKey: window._adminKey
+      });
+      if (data.ok && data.users) {
+        if (data.users.length === 0) {
+          listEl.innerHTML = '<p class="muted">No hay usuarios registrados.</p>';
+          return;
+        }
+        let html = '';
+        data.users.forEach(u => {
+          const uid = u.id || u.ID_Usuario || '';
+          const uname = u.username || u.Username || 'Sin nombre';
+          const credits = u.credits != null ? u.credits : (u.Creditos || 0);
+          const role = u.supportRole || u.User_Role || 'usuario';
+          const banned = u.banned || u.Cuenta_Bloqueada || false;
+          const suspicious = u.suspicious || false;
+          html += '<div class="card" style="margin-bottom:10px; padding:12px;">' +
+            '<strong>' + sanitize(uname) + '</strong> (' + sanitize(uid) + ')<br>' +
+            '<span class="muted">Créditos: ' + credits + ' | Rol: ' + sanitize(role) + ' | Estado: ' + (banned ? 'Bloqueado' : 'Activo') + (suspicious ? ' | Sospechoso' : '') + '</span>' +
+            '<div class="btn-row" style="margin-top:8px;">' +
+            '<button class="btn-secondary small" onclick="adminSetSupportRole(\'' + uid + '\', ' + (role !== 'support_admin' ? 'true' : 'false') + ')">' + (role === 'support_admin' ? 'Quitar Soporte' : 'Hacer Soporte') + '</button>' +
+            '<button class="btn-secondary small" onclick="adminSetCommunityPoolTarget(' + credits + ')">Ajustar Pool</button>' +
+            '</div></div>';
+        });
+        listEl.innerHTML = html;
+      } else {
+        listEl.innerHTML = '<p class="error-text">' + (data.error || 'Error') + '</p>';
+      }
+    } catch (e) {
+      listEl.innerHTML = '<p class="error-text">' + e.message + '</p>';
+    }
+  }
+
   init();
 })();
+

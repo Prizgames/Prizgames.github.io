@@ -17,13 +17,29 @@
 </head>
 <body>
   <!-- Pantalla de carga (splash) -->
-  <div id="splash-screen">
-    <div class="splash-content">
-      <img src="icon/app_icon_512.png" alt="PrizGames" class="splash-logo" />
-      <div class="splash-spinner"></div>
-      <p class="splash-text">Cargando PrizGames...</p>
+
+  <section id="install-overlay" class="install-overlay" role="dialog" aria-modal="true" aria-labelledby="install-title">
+    <div class="install-shell">
+      <img src="icon/app_icon_512.png" alt="PrizGames" class="install-logo" />
+      <h2 id="install-title">Instala PrizGames</h2>
+      <p>Para usar PrizGames debes instalar la app en este dispositivo. Es rápida, segura y ocupa poco espacio.</p>
+      <button id="install-pwa-btn" class="btn-primary full-width install-primary">Instalar app</button>
+      <button id="install-details-btn" class="btn-secondary full-width install-details-toggle" aria-expanded="false">
+        Más detalles
+      </button>
+      <div id="install-details" class="install-details hidden">
+        <h3>Pasos para instalar</h3>
+        <ul>
+          <li><strong>Android / Chrome:</strong> toca el botón Instalar app o el menú ⋮ y luego “Instalar aplicación”.</li>
+          <li><strong>Android / Edge:</strong> abre el menú ⋯ y selecciona “Agregar a pantalla de inicio”.</li>
+          <li><strong>iPhone / iPad:</strong> toca Compartir (□↑), luego “Agregar a pantalla de inicio”.</li>
+          <li><strong>Windows / Mac:</strong> usa el icono de instalación en la barra de direcciones o el menú del navegador.</li>
+        </ul>
+        <p class="install-note">Si el navegador no muestra la opción, abre esta página en Chrome o Edge y vuelve a intentarlo.</p>
+      </div>
+      <p id="install-status" class="install-status">La aplicación se abrirá automáticamente después de instalarse.</p>
     </div>
-  </div>
+  </section>
 
   <!-- App principal -->
   <div id="app" class="hidden">
@@ -33,7 +49,12 @@
         <button id="menu-btn" class="icon-btn" aria-label="Menú">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
         </button>
-        <h1 id="app-title">PrizGames</h1>
+        <div class="app-title-block">
+          <h1 id="app-title">PrizGames</h1>
+          <div class="online-indicator" aria-label="Usuarios activos">
+            <span id="online-users-count">0</span> activos
+          </div>
+        </div>
         <button id="install-btn" class="icon-btn hidden" aria-label="Instalar app">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zm7-18l-5 5h3v6h4v-6h3l-5-5z"/></svg>
         </button>
@@ -56,7 +77,7 @@
         <li><a href="#referrals" data-page="referrals">❋ Referidos</a></li>
         <li><a href="#support" data-page="support">✉ Soporte</a></li>
         <li><a href="#profile" data-page="profile">● Perfil</a></li>
-        <li id="admin-menu-item" class="hidden"><a href="#admin" data-page="admin">⚙ Panel Admin</a></li>
+        <li id="admin-menu-item" class="hidden"><a href="javascript:void(0)" onclick="navigateTo('admin')" data-page="admin">⚙ Panel Admin</a></li>
         <li id="logout-item" class="auth-only"><a href="#logout" data-page="logout">🚪 Cerrar sesión</a></li>
       </ul>
     </nav>
@@ -65,7 +86,7 @@
     <!-- Contenido principal -->
     <main id="main-content">
       <!-- INICIO -->
-      <section id="page-home" class="page hidden">
+      <section id="page-home" class="page">
         <div class="card" id="home-welcome-card">
           <h2 id="home-title">¡Bienvenido a PrizGames!</h2>
           <p id="home-welcome" class="muted">Inicia sesión para comenzar a ganar créditos.</p>
@@ -87,8 +108,8 @@
               <span class="stat-label">Créditos</span>
             </div>
             <div class="stat-box">
-              <span class="stat-value" id="stat-nontransferable">0</span>
-              <span class="stat-label">No transferibles</span>
+              <span class="stat-value" id="stat-referidos">0</span>
+              <span class="stat-label">Referidos</span>
             </div>
             <div class="stat-box">
               <span class="stat-value" id="stat-streak">0</span>
@@ -108,7 +129,7 @@
       </section>
 
       <!-- LOGIN -->
-      <section id="page-login" class="page hidden">
+      <section id="page-login" class="page">
         <div class="auth-card">
           <h2>Iniciar sesión</h2>
           <form id="login-form" autocomplete="off">
@@ -128,7 +149,7 @@
       </section>
 
       <!-- REGISTER -->
-      <section id="page-register" class="page hidden">
+      <section id="page-register" class="page">
         <div class="auth-card">
           <h2>Crear cuenta</h2>
           <form id="register-form" autocomplete="off">
@@ -154,7 +175,7 @@
       </section>
 
       <!-- GANAR (Recompensas) -->
-      <section id="page-earn" class="page hidden auth-only">
+      <section id="page-earn" class="page auth-only">
         <h2 class="page-title">Recompensas</h2>
         <p class="muted">Reclama créditos gratis cada cierto tiempo. Verifica tu correo para poder ganar.</p>
 
@@ -191,7 +212,7 @@
       </section>
 
       <!-- TIENDA -->
-      <section id="page-shop" class="page hidden auth-only">
+      <section id="page-shop" class="page auth-only">
         <h2 class="page-title">Tienda</h2>
         <p class="muted">Canjea tus créditos por Robux, Minecoins y más.</p>
 
@@ -236,7 +257,7 @@
       </section>
 
       <!-- RANKING -->
-      <section id="page-ranks" class="page hidden auth-only">
+      <section id="page-ranks" class="page auth-only">
         <h2 class="page-title">Ranking</h2>
         <div class="tabs">
           <button class="tab active" data-tab="credits">Créditos</button>
@@ -247,19 +268,19 @@
       </section>
 
       <!-- NOVEDADES -->
-      <section id="page-news" class="page hidden auth-only">
+      <section id="page-news" class="page auth-only">
         <h2 class="page-title">Novedades</h2>
         <div id="news-detail-list" class="news-list"></div>
       </section>
 
       <!-- HISTORIAL -->
-      <section id="page-history" class="page hidden auth-only">
+      <section id="page-history" class="page auth-only">
         <h2 class="page-title">Historial de movimientos</h2>
         <div id="history-list" class="list"></div>
       </section>
 
       <!-- REFERIDOS -->
-      <section id="page-referrals" class="page hidden auth-only">
+      <section id="page-referrals" class="page auth-only">
         <h2 class="page-title">Referidos</h2>
         <div class="card">
           <h3>Invita a tus amigos</h3>
@@ -280,7 +301,7 @@
       </section>
 
       <!-- SOPORTE -->
-      <section id="page-support" class="page hidden auth-only">
+      <section id="page-support" class="page auth-only">
         <h2 class="page-title">Soporte</h2>
         <div class="card">
           <div id="support-messages" class="support-chat"></div>
@@ -293,7 +314,7 @@
       </section>
 
       <!-- PERFIL -->
-      <section id="page-profile" class="page hidden auth-only">
+      <section id="page-profile" class="page auth-only">
         <h2 class="page-title">Perfil</h2>
         <div class="card">
           <div class="profile-header">
@@ -308,10 +329,6 @@
             <div class="stat-box">
               <span class="stat-value" id="profile-credits">0</span>
               <span class="stat-label">Créditos</span>
-            </div>
-            <div class="stat-box">
-              <span class="stat-value" id="profile-nontransferable">0</span>
-              <span class="stat-label">No transferibles</span>
             </div>
             <div class="stat-box">
               <span class="stat-value" id="profile-referrals">0</span>
@@ -349,7 +366,7 @@
       </section>
 
       <!-- PANEL ADMIN (solo support_admin) -->
-      <section id="page-admin" class="page hidden">
+      <section id="page-admin" class="page">
         <h2 class="page-title">Panel de Administración</h2>
         <div class="card" id="admin-view">
           <h3>Acceso</h3>
@@ -368,6 +385,7 @@
             <button class="tab" data-admin-tab="users">Usuarios</button>
             <button class="tab" data-admin-tab="redeems">Canjes</button>
             <button class="tab" data-admin-tab="support">Soporte</button>
+            <button class="tab" data-admin-tab="actions">Acciones</button>
           </div>
 
           <div id="admin-overview" class="admin-tab-content">
@@ -387,6 +405,15 @@
 
           <div id="admin-support" class="admin-tab-content hidden">
             <div id="admin-support-list" class="list"></div>
+          </div>
+
+          <div id="admin-actions" class="admin-tab-content hidden">
+            <div class="card">
+              <h3>Gestión avanzada</h3>
+              <div class="btn-row">
+                <button class="btn-secondary" onclick="adminDeleteInactive()">Eliminar cuentas inactivas</button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -413,3 +440,5 @@
   <script src="app.js"></script>
 </body>
 </html>
+
+
