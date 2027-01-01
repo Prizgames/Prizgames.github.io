@@ -195,33 +195,6 @@
   }
 
   // ---------- UI updates ----------
-  function updateOnlineUsers(count) {
-    state.onlineUsers = count;
-    const el = $('online-users-count');
-    if (el) el.textContent = Number.isFinite(Number(count)) ? String(count) : '—';
-  }
-
-  let onlineHeartbeatTimer = null;
-
-  async function sendOnlineHeartbeat() {
-    try {
-      const data = await apiCall('heartbeat', { deviceId: DEVICE_ID });
-      if (data && data.ok) updateOnlineUsers(data.onlineCount);
-      else updateOnlineUsers(null);
-    } catch (e) {
-      updateOnlineUsers(null);
-    }
-  }
-
-  function startOnlinePresence() {
-    sendOnlineHeartbeat();
-    if (onlineHeartbeatTimer) clearInterval(onlineHeartbeatTimer);
-    onlineHeartbeatTimer = setInterval(sendOnlineHeartbeat, 5000);
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) sendOnlineHeartbeat();
-    });
-  }
-
   function updateUI() {
     const isLogged = !!state.token && !!state.user;
 
@@ -1187,8 +1160,6 @@
       const app = $('app');
       if (app) app.classList.remove('hidden');
       updateUI();
-      updateOnlineUsers(0); // Initialize online users count
-      startOnlinePresence();
       const hash = location.hash.replace('#', '') || (state.token ? 'home' : 'login');
       showPage(hash);
       if (state.token) loadProfile();

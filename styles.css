@@ -181,23 +181,9 @@ body.install-required { overflow: hidden; }
 #app-title {
   font-size: 20px;
   font-weight: 800;
-  letter-spacing: 0.2px;
-  line-height: 1.1;
-  margin: 0;
-}
-.app-title-block {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
   margin-left: 14px;
-  gap: 2px;
-}
-.online-indicator {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
+  letter-spacing: 0.2px;
 }
 .icon-btn {
   background: none;

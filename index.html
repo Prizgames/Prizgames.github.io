@@ -14,6 +14,15 @@
   <link rel="apple-touch-icon" href="icon/app_icon_512.png" />
   <title>PrizGames</title>
   <link rel="stylesheet" href="styles.css" />
+  <script
+    src="https://panelmcaddon.falix.org/presence.js"
+    data-api="https://panelmcaddon.falix.org"
+    data-position="bottom-right"
+    data-theme="dark"
+    data-scope="global"
+    data-label="activos"
+    defer>
+  </script>
 </head>
 <body>
   <!-- Pantalla de carga (splash) -->
@@ -49,12 +58,7 @@
         <button id="menu-btn" class="icon-btn" aria-label="Menú">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
         </button>
-        <div class="app-title-block">
-          <h1 id="app-title">PrizGames</h1>
-          <div class="online-indicator" aria-label="Usuarios activos">
-            <span id="online-users-count">0</span> activos
-          </div>
-        </div>
+        <h1 id="app-title">PrizGames</h1>
         <button id="install-btn" class="icon-btn hidden" aria-label="Instalar app">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zm7-18l-5 5h3v6h4v-6h3l-5-5z"/></svg>
         </button>
@@ -439,6 +443,7 @@
 
   <script src="config.js"></script>
   <script src="app.js"></script>
+
 </body>
 </html>
 
