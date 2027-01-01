@@ -1,0 +1,53 @@
+.live-presence {
+  position: fixed;
+  z-index: 2147483000;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 18px;
+  box-sizing: border-box;
+  border: 1px solid rgba(127, 145, 170, 0.28);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted, #91A1B4);
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 2px 0;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 11px;
+  line-height: 1;
+  user-select: none;
+}
+.live-presence[data-position="top-left"] { left: 74px; top: 36px; }
+.live-presence[data-position="top-right"] { right: 18px; top: 18px; }
+.live-presence[data-position="bottom-left"] { left: 18px; bottom: 18px; }
+.live-presence[data-position="bottom-right"] { right: 18px; bottom: 18px; }
+.live-presence[data-theme="light"] {
+  border-color: rgba(91, 108, 132, 0.22);
+  background: rgba(255, 255, 255, 0.94);
+  color: #172033;
+  box-shadow: 0 8px 28px rgba(31, 41, 55, 0.10);
+}
+.live-presence-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #45d483;
+  box-shadow: 0 0 0 2px rgba(69, 212, 131, 0.14);
+}
+.live-presence-count {
+  min-width: 7px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.live-presence-label { opacity: 0.78; }
+
+@media (max-width: 480px) {
+  .live-presence { min-height: 18px; padding: 2px 0; font-size: 11px; }
+  .live-presence[data-position="top-left"] { left: 74px; top: 36px; }
+  .live-presence[data-position="top-right"] { right: 10px; top: 10px; }
+  .live-presence[data-position="bottom-left"] { left: 10px; bottom: 10px; }
+  .live-presence[data-position="bottom-right"] { right: 10px; bottom: 10px; }
+}

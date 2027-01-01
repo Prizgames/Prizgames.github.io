@@ -984,6 +984,7 @@
   const installDetails = $('install-details');
   const installStatus = $('install-status');
 
+
   function isRunningAsInstalledApp() {
     return window.matchMedia('(display-mode: standalone)').matches ||
       window.matchMedia('(display-mode: fullscreen)').matches ||

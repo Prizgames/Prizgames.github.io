@@ -645,11 +645,26 @@ textarea { resize: vertical; min-height: 60px; }
 /* ---------- Responsive / Desktop ---------- */
 @media (min-width: 768px) {
   #main-content { padding: 28px; }
-  #bottom-nav { display: none; }
-  #app { padding-bottom: 0; }
-  #app { flex-direction: row; }
-  #app-bar { display: none; }
+  #bottom-nav { display: flex; }
+  #app {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-bottom: 0;
+  }
+  #app-bar {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  #app-bar .app-bar-content { max-width: none; }
+  #bottom-nav { position: fixed; left: 260px; width: calc(100% - 260px); }
   #side-menu {
+    grid-column: 1;
+    grid-row: 2;
     position: relative;
     transform: none;
     width: 260px;
@@ -659,7 +674,12 @@ textarea { resize: vertical; min-height: 60px; }
     height: 100vh;
   }
   #menu-btn, #install-btn, #menu-overlay { display: none !important; }
-  #main-content { flex: 1; padding: 28px; }
+  #main-content {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    padding: 28px;
+  }
   .rewards-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
