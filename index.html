@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="referrer" content="no-referrer-when-downgrade" />
   <meta name="theme-color" content="#0B0F14" />
   <meta name="description" content="PrizGames – Gana y canjea créditos" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -187,26 +188,83 @@
         <h2 class="page-title">Recompensas</h2>
         <p class="muted">Reclama créditos gratis cada cierto tiempo. Verifica tu correo para poder ganar.</p>
 
-        <div class="rewards-grid">
-          <div class="reward-card">
+        <div class="rewards-grid earn-grid">
+          <div class="reward-card ad-card">
             <div class="reward-icon">📺</div>
-            <h3>Ver anuncio</h3>
+            <h3>Video VAST</h3>
             <p id="reward-ad-label">+4 créditos</p>
-            <div class="reward-cooldown" id="cooldown-ad" style="display:none;">Espera <span id="cd-ad">0</span>s</div>
-            <button class="btn-primary" id="btn-claim-ad" onclick="claimReward('claimAd')">Reclamar</button>
+            <div id="vast-ad-container" class="vast-ad-container hidden">
+              <video id="vast-ad-video" playsinline muted></video>
+              <div id="vast-ad-slot"></div>
+            </div>
+            <button class="btn-primary" id="btn-play-vast" onclick="playRewardAd('vast')">Ver video</button>
+            <button class="btn-secondary hidden" id="btn-claim-vast" onclick="claimRewardAd()">Reclamar video</button>
+            <div class="reward-cooldown" id="cooldown-ad">Disponible ahora</div>
           </div>
+
+          <div class="reward-card ad-card">
+            <div class="reward-icon">🎬</div>
+            <h3>Video Google VAST</h3>
+            <p>+4 créditos</p>
+            <div id="google-vast-ad-container" class="vast-ad-container hidden">
+              <video id="google-vast-ad-video" playsinline muted></video>
+              <div id="google-vast-ad-slot"></div>
+            </div>
+            <button class="btn-primary" id="btn-play-google-vast" onclick="playRewardAd('google')">Ver video</button>
+            <button class="btn-secondary hidden" id="btn-claim-google-vast" onclick="claimRewardAd()">Reclamar video</button>
+            <div class="reward-cooldown" id="cooldown-ad-google">Disponible ahora</div>
+          </div>
+
+          <div class="reward-card ad-card">
+            <div class="reward-icon">🖼️</div>
+            <h3>Banner</h3>
+            <p>+4 créditos</p>
+            <div id="banner-ad-container" class="banner-ad-container"></div>
+            <button class="btn-primary" id="btn-load-banner" onclick="loadBannerAd()">Cargar banner</button>
+            <button class="btn-secondary hidden" id="btn-claim-banner" onclick="claimRewardAd()">Reclamar banner</button>
+            <div class="reward-cooldown" id="cooldown-ad-banner">Disponible ahora</div>
+          </div>
+
+          <div class="reward-card ad-card">
+            <div class="reward-icon">↔️</div>
+            <h3>Video tag slider</h3>
+            <p>+4 créditos</p>
+            <div id="slider-ad-container" class="banner-ad-container"></div>
+            <button class="btn-primary" id="btn-load-slider" onclick="loadSliderAd()">Cargar slider</button>
+            <button class="btn-secondary hidden" id="btn-claim-slider" onclick="claimRewardAd()">Reclamar slider</button>
+            <div class="reward-cooldown" id="cooldown-ad-slider">Disponible ahora</div>
+          </div>
+
           <div class="reward-card">
             <div class="reward-icon">⏰</div>
             <h3>Bonus horario</h3>
             <p id="reward-hourly-label">+5 créditos</p>
-            <div class="reward-cooldown" id="cooldown-hourly" style="display:none;">Espera <span id="cd-hourly">0</span>m</div>
+            <div class="reward-cooldown" id="cooldown-hourly">Disponible ahora</div>
             <button class="btn-primary" id="btn-claim-hourly" onclick="claimReward('claimHourly')">Reclamar</button>
           </div>
+
           <div class="reward-card">
             <div class="reward-icon">✅</div>
             <h3>Misión diaria</h3>
             <p id="reward-daily-label">+8 créditos</p>
-            <button class="btn-primary" id="btn-claim-daily" onclick="claimReward('claimDailyMission')">Reclamar</button>
+            <div class="reward-cooldown" id="cooldown-daily">Disponible hoy</div>
+            <button class="btn-primary" id="btn-claim-daily" onclick="claimMission('daily_checkin')">Reclamar</button>
+          </div>
+
+          <div class="reward-card">
+            <div class="reward-icon">📅</div>
+            <h3>Misión semanal</h3>
+            <p id="reward-weekly-label">+16 créditos</p>
+            <div class="reward-cooldown" id="cooldown-weekly">Disponible esta semana</div>
+            <button class="btn-primary" id="btn-claim-weekly" onclick="claimMission('weekly_checkin')">Reclamar</button>
+          </div>
+
+          <div class="reward-card">
+            <div class="reward-icon">🔥</div>
+            <h3>Activar racha</h3>
+            <p id="reward-streak-label">+12 créditos</p>
+            <div class="reward-cooldown" id="cooldown-streak">Completa los requisitos diarios</div>
+            <button class="btn-primary" id="btn-claim-streak" onclick="claimMission('daily_activity')">Activar racha</button>
           </div>
         </div>
 

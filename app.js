@@ -15,6 +15,11 @@
     isOnline: navigator.onLine,
     deferredPrompt: null,
     currentPackage: null,
+    adToken: '',
+    adReady: false,
+    adClaimAction: '',
+    adProvider: '',
+    rewardCooldowns: {},
     onlineUsers: 0
   };
 
@@ -300,26 +305,31 @@
   }
 
   // ---------- Rewards ----------
-  async function claimReward(action) {
+  async function claimReward(action, missionId) {
     if (!state.token || !isValidToken(state.token)) { navigateTo('login'); return; }
-    const btn = event.target;
+    const btn = event && event.target ? event.target : null;
     if (btn) btn.disabled = true;
     try {
       const data = await apiCall(action, {
         token: state.token,
-        sessionToken: state.token
+        sessionToken: state.token,
+        missionId: missionId || undefined
       });
       if (data.ok) {
         showToast(data.message || 'Recompensa reclamada', 'success');
         await loadProfile();
         if (data.cooldownSeconds) {
-          const adCooldown = $('cooldown-ad');
-          if (action === 'claimAd' && adCooldown) {
-            adCooldown.style.display = '';
-            const cd = $('cd-ad');
-            if (cd) cd.textContent = data.cooldownSeconds;
-          }
+          saveRewardCooldown('ad', data.cooldownSeconds * 1000);
         }
+        if (action === 'claimHourly' && data.nextClaimMs) {
+          saveRewardCooldown('hourly', data.nextClaimMs);
+        }
+        if (action === 'claimDailyMission') {
+          if (missionId === 'weekly_checkin') saveRewardCooldown('weekly', 7 * 24 * 60 * 60 * 1000);
+          else if (missionId === 'daily_activity') saveRewardCooldown('streak', 24 * 60 * 60 * 1000);
+          else saveRewardCooldown('daily', 24 * 60 * 60 * 1000);
+        }
+        updateRewardCountdowns();
       } else {
         showToast(data.error || 'No se pudo reclamar', 'error');
       }
@@ -328,6 +338,208 @@
     } finally {
       if (btn) btn.disabled = false;
     }
+  }
+
+  async function claimMission(missionId) {
+    return claimReward('claimDailyMission', missionId);
+  }
+
+  function formatCountdown(ms) {
+    ms = Math.max(0, Number(ms) || 0);
+    const totalSeconds = Math.ceil(ms / 1000);
+    const days = Math.floor(totalSeconds / 86400);
+    const hours = Math.floor((totalSeconds % 86400) / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    if (days) return days + 'd ' + hours + 'h';
+    if (hours) return hours + 'h ' + minutes + 'm';
+    if (minutes) return minutes + 'm ' + seconds + 's';
+    return seconds + 's';
+  }
+
+  function setRewardButtonState(id, disabled) {
+    const el = $(id);
+    if (el) el.disabled = disabled;
+  }
+
+  function updateRewardCountdowns() {
+    const now = Date.now();
+    const cd = state.rewardCooldowns;
+    const adRemaining = Math.max(0, Number(cd.ad || 0) - (Date.now() - (cd.adUpdatedAt || now)));
+    const hourlyRemaining = Math.max(0, Number(cd.hourly || 0) - (Date.now() - (cd.hourlyUpdatedAt || now)));
+    const dailyRemaining = Math.max(0, Number(cd.daily || 0) - (Date.now() - (cd.dailyUpdatedAt || now)));
+    const weeklyRemaining = Math.max(0, Number(cd.weekly || 0) - (Date.now() - (cd.weeklyUpdatedAt || now)));
+    const streakRemaining = Math.max(0, Number(cd.streak || 0) - (Date.now() - (cd.streakUpdatedAt || now)));
+    const setText = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+    setText('cooldown-ad', adRemaining ? 'Espera ' + formatCountdown(adRemaining) : 'Disponible ahora');
+    setText('cooldown-ad-google', adRemaining ? 'Espera ' + formatCountdown(adRemaining) : 'Disponible ahora');
+    setText('cooldown-ad-banner', adRemaining ? 'Espera ' + formatCountdown(adRemaining) : 'Disponible ahora');
+    setText('cooldown-ad-slider', adRemaining ? 'Espera ' + formatCountdown(adRemaining) : 'Disponible ahora');
+    setText('cooldown-hourly', hourlyRemaining ? 'Espera ' + formatCountdown(hourlyRemaining) : 'Disponible ahora');
+    setText('cooldown-daily', dailyRemaining ? 'Disponible en ' + formatCountdown(dailyRemaining) : 'Disponible hoy');
+    setText('cooldown-weekly', weeklyRemaining ? 'Disponible en ' + formatCountdown(weeklyRemaining) : 'Disponible esta semana');
+    setText('cooldown-streak', streakRemaining ? 'Racha ya activada hoy' : 'Completa los requisitos diarios');
+    setRewardButtonState('btn-claim-hourly', hourlyRemaining > 0);
+    setRewardButtonState('btn-claim-daily', dailyRemaining > 0);
+    setRewardButtonState('btn-claim-weekly', weeklyRemaining > 0);
+  }
+
+  function saveRewardCooldown(key, remainingMs) {
+    state.rewardCooldowns[key] = remainingMs;
+    state.rewardCooldowns[key + 'UpdatedAt'] = Date.now();
+    try {
+      localStorage.setItem('prizgames_reward_cooldowns', JSON.stringify(state.rewardCooldowns));
+    } catch (e) {}
+  }
+
+  function restoreRewardCooldowns() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('prizgames_reward_cooldowns') || '{}');
+      const now = Date.now();
+      Object.keys(saved).forEach((key) => {
+        if (key.endsWith('UpdatedAt')) return;
+        const updatedAt = Number(saved[key + 'UpdatedAt'] || 0);
+        state.rewardCooldowns[key] = Math.max(0, Number(saved[key] || 0) - (now - updatedAt));
+        state.rewardCooldowns[key + 'UpdatedAt'] = now;
+      });
+    } catch (e) {}
+  }
+
+  setInterval(() => {
+    if (state.rewardCooldowns && Object.keys(state.rewardCooldowns).length) updateRewardCountdowns();
+  }, 1000);
+
+  const VAST_TAGS = {
+    vast: 'https://funny-tooth.com/d.m/F/zwdOGYN-vCZVG/UL/LePm/9WueZYUhlbkdPLTLct4kMbT-Qs0MN/jzUGtONJzQgQxVNADrQA2DOZQc',
+    google: 'https://funny-tooth.com/dJmqF.zId/GPN/vWZ/GxUs/SeUmM9YuJZcUxlXkjPITvcL4LMYTRQ/0RNSjFU/teN/z/gaxvNODNQ_2XO/SSZcsHaKWP1/p/dADW0vxz'
+  };
+
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-src="' + src + '"]');
+      if (existing) {
+        if (window.google && window.google.ima) resolve();
+        else existing.addEventListener('load', resolve, { once: true });
+        existing.addEventListener('error', reject, { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.dataset.src = src;
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+  }
+
+  async function playRewardAd(provider) {
+    if (state.rewardCooldowns.ad && state.rewardCooldowns.ad > 0) {
+      showToast('Espera a que termine el contador de video.', 'error');
+      return;
+    }
+    try {
+      await loadScriptOnce('https://imasdk.googleapis.com/js/sdkloader/ima3.js');
+      const isGoogle = provider === 'google';
+      const containerId = isGoogle ? 'google-vast-ad-container' : 'vast-ad-container';
+      const videoId = isGoogle ? 'google-vast-ad-video' : 'vast-ad-video';
+      const container = $(containerId);
+      const video = $(videoId);
+      const slot = $(isGoogle ? 'google-vast-ad-slot' : 'vast-ad-slot');
+      if (!container || !video || !slot) throw new Error('No se pudo preparar el anuncio.');
+      container.classList.remove('hidden');
+      const adDisplayContainer = new google.ima.AdDisplayContainer(slot, video);
+      const adsLoader = new google.ima.AdsLoader(adDisplayContainer);
+      const adsManagerLoaded = () => {
+        const adsManager = adsManagerLoaded.adsManager;
+        const viewMode = google.ima.ViewMode.NORMAL;
+        const width = container.clientWidth || 640;
+        const height = container.clientHeight || 360;
+        adsManager.init(width, height, viewMode);
+        adsManager.setVolume(0);
+        adsManager.start();
+      };
+      adsLoader.addEventListener(google.ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED, (event) => {
+        adsManagerLoaded.adsManager = event.getAdsManager(video);
+        const adsManager = adsManagerLoaded.adsManager;
+        adsManager.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, () => {
+          showToast('No se pudo cargar el video. Inténtalo de nuevo.', 'error');
+        });
+        adsManager.addEventListener(google.ima.AdEvent.Type.COMPLETE, () => {
+          state.adReady = true;
+          state.adProvider = provider;
+          const claimBtn = $(isGoogle ? 'btn-claim-google-vast' : 'btn-claim-vast');
+          if (claimBtn) claimBtn.classList.remove('hidden');
+          showToast('Video completado. Ya puedes reclamar.', 'success');
+        });
+        adsManagerLoaded();
+      }, false);
+      adsLoader.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, () => {
+        showToast('No se pudo cargar el video. Inténtalo de nuevo.', 'error');
+      }, false);
+      const adsRequest = new google.ima.AdsRequest();
+      adsRequest.adTagUrl = VAST_TAGS[provider];
+      adsRequest.linearAdSlotWidth = container.clientWidth || 640;
+      adsRequest.linearAdSlotHeight = container.clientHeight || 360;
+      adDisplayContainer.initialize();
+      adsLoader.requestAds(adsRequest);
+    } catch (e) {
+      showToast(e.message || 'No se pudo iniciar el anuncio.', 'error');
+    }
+  }
+
+  function loadExternalAdScript(containerId, settings, src) {
+    const container = $(containerId);
+    if (!container) return;
+    container.innerHTML = '';
+    const script = document.createElement('script');
+    script.settings = settings || {};
+    script.src = src;
+    script.async = true;
+    script.referrerPolicy = 'no-referrer-when-downgrade';
+    container.appendChild(script);
+  }
+
+  function loadBannerAd() {
+    loadExternalAdScript(
+      'banner-ad-container',
+      {},
+      '//unfoldedtrade.com/bgXjVDs.doGtlY0uYDW/cn/ae/mW9gujZtUIlJkiP/Ttca2yOyT/c/yDOqDAkvtHNIzAYN5_NjzoIj5YMIwN'
+    );
+    const btn = $('btn-claim-banner');
+    if (btn) btn.classList.remove('hidden');
+    state.adReady = true;
+    state.adProvider = 'banner';
+  }
+
+  function loadSliderAd() {
+    loadExternalAdScript(
+      'slider-ad-container',
+      {},
+      '//unfoldedtrade.com/bgXIVHsqd.GDlg0JY/WAcy/Feomq9DuZZXU/lek/PxTEcS4XMQTiQn0HNxzXMLtJNaz/gjxINfDIQW3qNEwS'
+    );
+    const btn = $('btn-claim-slider');
+    if (btn) btn.classList.remove('hidden');
+    state.adReady = true;
+    state.adProvider = 'slider';
+  }
+
+  async function claimRewardAd() {
+    if (!state.adReady) {
+      showToast('Completa el anuncio antes de reclamar.', 'error');
+      return;
+    }
+    state.adReady = false;
+    await claimReward('claimAd');
+    const provider = state.adProvider;
+    const claimIds = {
+      vast: 'btn-claim-vast',
+      google: 'btn-claim-google-vast',
+      banner: 'btn-claim-banner',
+      slider: 'btn-claim-slider'
+    };
+    const btn = $(claimIds[provider]);
+    if (btn) btn.classList.add('hidden');
   }
 
   async function loadShortenerTasks() {
@@ -1168,6 +1380,7 @@
         localStorage.removeItem(CONFIG.USER_STORAGE_KEY);
       }
     }
+    restoreRewardCooldowns();
 
     setTimeout(() => {
       const app = $('app');
@@ -1181,6 +1394,11 @@
 
   // Expose globals
   window.claimReward = claimReward;
+  window.claimMission = claimMission;
+  window.playRewardAd = playRewardAd;
+  window.loadBannerAd = loadBannerAd;
+  window.loadSliderAd = loadSliderAd;
+  window.claimRewardAd = claimRewardAd;
   window.claimShortener = claimShortener;
   window.navigateTo = navigateTo;
   window.logout = logout;

@@ -373,6 +373,47 @@ body.install-required { overflow: hidden; }
   text-align: center;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
 }
+
+.earn-grid {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+.ad-card {
+  display: flex;
+  flex-direction: column;
+}
+.vast-ad-container,
+.banner-ad-container {
+  width: 100%;
+  min-height: 170px;
+  margin: 12px 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #05080d;
+  position: relative;
+}
+.vast-ad-container video {
+  width: 100%;
+  min-height: 170px;
+  object-fit: cover;
+  background: #000;
+}
+.vast-ad-container #vast-ad-slot,
+.vast-ad-container #google-vast-ad-slot {
+  position: absolute;
+  inset: 0;
+}
+.banner-ad-container {
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+}
+.banner-ad-container iframe,
+.banner-ad-container ins,
+.banner-ad-container img {
+  max-width: 100%;
+  max-height: 100%;
+}
 .reward-icon { font-size: 42px; margin-bottom: 8px; }
 .reward-card h3 { font-size: 17px; margin-bottom: 4px; }
 .reward-card p { color: var(--gold); font-weight: 800; margin-bottom: 14px; }
