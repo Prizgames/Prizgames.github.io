@@ -124,7 +124,7 @@
       if (!res.ok) {
         throw new Error('Error del servidor: ' + res.status + (text ? ' - ' + text.substring(0, 200) : ''));
       }
-      try { return JSON.parse(text); } catch (e) {
+      try { return JSON.parse(text);             } catch (e) {
         throw new Error('Respuesta inválida del servidor: ' + text.substring(0, 200));
       }
     } catch (e) {
@@ -198,7 +198,7 @@
   function updateOnlineUsers(count) {
     state.onlineUsers = count;
     const el = $('online-users-count');
-    if (el) el.textContent = count || '—';
+    if (el) el.textContent = Number.isFinite(Number(count)) ? String(count) : '—';
   }
 
   let onlineHeartbeatTimer = null;
@@ -207,16 +207,19 @@
     try {
       const data = await apiCall('heartbeat', { deviceId: DEVICE_ID });
       if (data && data.ok) updateOnlineUsers(data.onlineCount);
-      else updateOnlineUsers(1);
+      else updateOnlineUsers(null);
     } catch (e) {
-      updateOnlineUsers(1);
+      updateOnlineUsers(null);
     }
   }
 
   function startOnlinePresence() {
     sendOnlineHeartbeat();
     if (onlineHeartbeatTimer) clearInterval(onlineHeartbeatTimer);
-    onlineHeartbeatTimer = setInterval(sendOnlineHeartbeat, 30000);
+    onlineHeartbeatTimer = setInterval(sendOnlineHeartbeat, 5000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) sendOnlineHeartbeat();
+    });
   }
 
   function updateUI() {
