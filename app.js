@@ -663,7 +663,12 @@
 
   async function sendVerificationCode() {
     const email = $('verify-email-input').value.trim();
-    if (!email) return;
+    if (!email) {
+      showToast('Ingresa el correo al que deseas recibir el código', 'error');
+      return;
+    }
+    const btn = document.querySelector('#verification-form button[onclick="sendVerificationCode()"]');
+    if (btn) btn.disabled = true;
     try {
       const data = await apiCall('sendEmailVerification', {
         token: state.token,
@@ -677,6 +682,8 @@
       }
     } catch (e) {
       showToast(e.message || CONFIG.SECURITY_MESSAGES.genericError, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
